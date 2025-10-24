@@ -55,6 +55,7 @@ $othersProducts = $conn->query("
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Product Categories - Lalal & Co.</title>
+    <link rel="icon" href="images/loginLogo.png" type="image/x-icon">
     <link rel="stylesheet" href="productCategories.css">
     <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
     <style>

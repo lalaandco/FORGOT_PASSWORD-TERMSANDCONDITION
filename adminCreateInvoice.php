@@ -1,6 +1,6 @@
-<?php session_start(); ?>
-<?php include 'admin_header.php'; ?>
-<?php
+<?php 
+session_start(); 
+include 'admin_header.php'; 
 
 // Get order for invoice generation
 $order_id = $_GET['order_id'] ?? null;
@@ -39,370 +39,268 @@ if ($order_id) {
     $stmt->close();
 }
 
-// FIXED: Get all orders including 'delivered' status
+// FIXED: Get orders from CONFIRMED to DELIVERED (all stages)
 $orders_query = "
-    SELECT o.order_id, o.full_name, o.user_email, o.order_date, o.total_amount, o.status, o.payment_status
+    SELECT 
+        o.order_id, 
+        o.full_name, 
+        o.user_email, 
+        o.order_date, 
+        o.total_amount, 
+        o.status, 
+        o.payment_status,
+        o.payment_method,
+        o.tracking_number,
+        o.delivery_confirmed,
+        o.delivery_confirmed_date
     FROM orders o
     WHERE o.status IN ('confirmed', 'processing', 'shipped', 'delivered')
     AND o.payment_status = 'verified'
     ORDER BY 
         CASE 
-            WHEN o.status = 'delivered' THEN 1
-            WHEN o.status = 'shipped' THEN 2
-            WHEN o.status = 'processing' THEN 3
-            WHEN o.status = 'confirmed' THEN 4
+            WHEN o.status = 'confirmed' THEN 1
+            WHEN o.status = 'processing' THEN 2
+            WHEN o.status = 'shipped' THEN 3
+            WHEN o.status = 'delivered' THEN 4
         END,
         o.order_date DESC
     LIMIT 100
 ";
-$available_orders = $conn->query($orders_query)->fetch_all(MYSQLI_ASSOC);
+$available_orders = $conn->query($orders_query);
 
-$conn->close();
+// Debug: Check if query executed successfully
+if (!$available_orders) {
+    die("Query failed: " . $conn->error);
+}
 
-renderAdminHeader()
+$available_orders = $available_orders->fetch_all(MYSQLI_ASSOC);
+
+renderAdminHeader();
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="images/loginLogo.png" type="image/x-icon">
     <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
     <link rel="stylesheet" href="adminStyle.css">
-    <title>Create Invoice - Admin Panel</title>
+    <link rel="stylesheet" href="adminCreateInvoiceStyle.css">
+    <title>Create Invoice/Receipt - Admin Panel</title>
     <style>
-    /* ========== PRINT STYLES - CRITICAL FOR INVOICE PRINTING ========== */
-    @media print {
-        /* Hide everything except invoice */
-        body > *:not(.invoice-preview) {
-            display: none !important;
+        .status-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+            margin-left: 8px;
         }
         
-        .header,
-        .order-selector,
-        .invoice-actions,
-        button,
-        select {
-            display: none !important;
+        .status-confirmed {
+            background: #d4edda;
+            color: #155724;
         }
         
-        /* Reset body for clean print */
-        body {
-            margin: 0;
-            padding: 0;
-            background: white !important;
+        .status-processing {
+            background: #fff3cd;
+            color: #856404;
         }
         
-        /* Make invoice visible and print-ready */
-        .invoice-container {
-            display: block !important;
-            max-width: 100% !important;
-            margin: 0 !important;
-            padding: 0 !important;
+        .status-shipped {
+            background: #cce5ff;
+            color: #004085;
         }
         
-        .invoice-preview {
-            display: block !important;
-            box-shadow: none !important;
-            margin: 0 !important;
-            padding: 40px !important;
-            max-width: 100% !important;
-            background: white !important;
-            page-break-after: avoid;
+        .status-delivered {
+            background: #d1ecf1;
+            color: #0c5460;
         }
-        
-        /* Prevent awkward page breaks */
-        .invoice-header,
-        .billing-section,
-        .items-table thead,
-        .totals-section {
-            page-break-inside: avoid;
+
+        .payment-verified {
+            background: #d4edda;
+            color: #155724;
         }
-        
-        .items-table tr {
-            page-break-inside: avoid;
+
+        .jnt-logo {
+            color: #e74c3c;
+            font-weight: bold;
+            font-size: 24px;
         }
-        
-        /* Ensure colors print correctly */
-        .invoice-header {
-            border-bottom: 3px solid #4CAF50 !important;
-            -webkit-print-color-adjust: exact;
-            print-color-adjust: exact;
+
+        .waybill-section {
+            border: 2px dashed #e74c3c;
+            padding: 20px;
+            margin: 20px 0;
+            background: #fff5f5;
         }
-        
-        .items-table th {
-            background: #f8f9fa !important;
-            -webkit-print-color-adjust: exact;
-            print-color-adjust: exact;
+
+        .tracking-display {
+            font-family: 'Courier New', monospace;
+            font-size: 20px;
+            font-weight: bold;
+            color: #e74c3c;
+            letter-spacing: 2px;
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            margin: 15px 0;
         }
-        
-        .total-row.grand-total {
-            border-top: 2px solid #4CAF50 !important;
-            -webkit-print-color-adjust: exact;
-            print-color-adjust: exact;
+
+        .order-count-badge {
+            background: #4CAF50;
+            color: white;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            margin-left: 10px;
         }
-        
-        /* Fix font sizes for print */
-        h1, h2, h3 {
-            color: #000 !important;
-        }
-        
-        /* Ensure all text is visible */
-        * {
-            color: #000 !important;
-        }
-    }
-    
-    /* ========== SCREEN STYLES ========== */
-    .invoice-container {
-        max-width: 1200px;
-        margin: 20px auto;
-        padding: 20px;
-    }
-    
-    .order-selector {
-        background: white;
-        padding: 25px;
-        border-radius: 10px;
-        margin-bottom: 30px;
-        box-shadow: 0 2px 5px rgba(0,0,0,0.1);
-    }
-    
-    .order-selector h3 {
-        margin-bottom: 20px;
-    }
-    
-    .order-selector select {
-        width: 100%;
-        padding: 12px;
-        border: 1px solid #ddd;
-        border-radius: 5px;
-        font-size: 14px;
-    }
-    
-    .invoice-preview {
-        background: white;
-        padding: 40px;
-        border-radius: 10px;
-        box-shadow: 0 2px 5px rgba(0,0,0,0.1);
-        margin-bottom: 20px;
-    }
-    
-    .invoice-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: start;
-        margin-bottom: 40px;
-        padding-bottom: 20px;
-        border-bottom: 3px solid #4CAF50;
-    }
-    
-    .company-info h1 {
-        color: #4CAF50;
-        margin-bottom: 10px;
-    }
-    
-    .invoice-details {
-        text-align: right;
-    }
-    
-    .invoice-number {
-        font-size: 24px;
-        font-weight: bold;
-        color: #333;
-    }
-    
-    .billing-section {
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 40px;
-        margin-bottom: 40px;
-    }
-    
-    .billing-info h3 {
-        color: #4CAF50;
-        margin-bottom: 15px;
-        font-size: 16px;
-    }
-    
-    .billing-info p {
-        margin: 5px 0;
-        color: #666;
-    }
-    
-    .items-table {
-        width: 100%;
-        border-collapse: collapse;
-        margin-bottom: 30px;
-    }
-    
-    .items-table thead {
-        background: #f8f9fa;
-    }
-    
-    .items-table th {
-        padding: 15px;
-        text-align: left;
-        font-weight: 600;
-        border-bottom: 2px solid #dee2e6;
-    }
-    
-    .items-table td {
-        padding: 12px 15px;
-        border-bottom: 1px solid #dee2e6;
-    }
-    
-    .totals-section {
-        display: flex;
-        justify-content: flex-end;
-        margin-top: 20px;
-    }
-    
-    .totals-box {
-        width: 300px;
-    }
-    
-    .total-row {
-        display: flex;
-        justify-content: space-between;
-        padding: 10px 0;
-    }
-    
-    .total-row.grand-total {
-        border-top: 2px solid #4CAF50;
-        margin-top: 10px;
-        padding-top: 15px;
-        font-size: 18px;
-        font-weight: bold;
-    }
-    
-    .invoice-actions {
-        display: flex;
-        gap: 15px;
-        justify-content: center;
-        margin-top: 30px;
-    }
-    
-    .btn {
-        padding: 12px 30px;
-        border: none;
-        border-radius: 5px;
-        cursor: pointer;
-        font-size: 14px;
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        text-decoration: none;
-    }
-    
-    .btn-primary {
-        background: #4CAF50;
-        color: white;
-    }
-    
-    .btn-secondary {
-        background: #2196F3;
-        color: white;
-    }
-    
-    .btn:hover {
-        opacity: 0.9;
-    }
-    
-    .empty-state {
-        text-align: center;
-        padding: 60px 20px;
-        color: #666;
-    }
-    
-    .empty-state i {
-        font-size: 64px;
-        margin-bottom: 20px;
-        color: #ddd;
-    }
-    
-    .status-badge {
-        display: inline-block;
-        padding: 6px 12px;
-        border-radius: 20px;
-        font-size: 12px;
-        font-weight: 600;
-        text-transform: uppercase;
-    }
-    
-    .status-confirmed {
-        background: #d4edda;
-        color: #155724;
-    }
-    
-    .status-processing {
-        background: #fff3cd;
-        color: #856404;
-    }
-    
-    .status-shipped {
-        background: #cce5ff;
-        color: #004085;
-    }
-    
-    .status-delivered {
-        background: #d1ecf1;
-        color: #0c5460;
-    }
-    
-    /* ADDED: Tracking number conditional display */
-    .tracking-info {
-        margin-top: 10px;
-        padding: 10px;
-        background: #f8f9fa;
-        border-radius: 5px;
-        border-left: 3px solid #4CAF50;
-    }
-    
-    .tracking-pending {
-        border-left-color: #ffc107;
-        background: #fff3cd;
-    }
-</style>
+    </style>
 </head>
 <body>
 
     <div class="invoice-container">
         <div class="order-selector">
-            <h3><i class='bx bx-file-find'></i> Select Order to Generate Invoice</h3>
-            <select onchange="window.location.href='adminCreateInvoice.php?order_id=' + this.value">
-                <option value="">-- Select an Order --</option>
-                <?php foreach ($available_orders as $order): ?>
-                    <option value="<?php echo $order['order_id']; ?>" 
-                            <?php echo ($order_id == $order['order_id']) ? 'selected' : ''; ?>>
-                        Order #<?php echo str_pad($order['order_id'], 8, '0', STR_PAD_LEFT); ?> - 
-                        <?php echo htmlspecialchars($order['full_name']); ?> - 
-                        ₱<?php echo number_format($order['total_amount'], 2); ?> - 
-                        <?php echo date('M d, Y', strtotime($order['order_date'])); ?> -
-                        <span class="status-badge status-<?php echo $order['status']; ?>">
+            <h3>
+                <i class='bx bx-receipt'></i> Select Order to Generate Invoice/Receipt
+                <?php if (count($available_orders) > 0): ?>
+                    <span class="order-count-badge"><?php echo count($available_orders); ?> orders available</span>
+                <?php endif; ?>
+            </h3>
+            
+            <?php if (count($available_orders) === 0): ?>
+                <div style="padding: 40px; text-align: center; background: #fff3cd; border-radius: 8px; margin-top: 20px;">
+                    <i class='bx bx-info-circle' style="font-size: 48px; color: #856404;"></i>
+                    <h4 style="color: #856404; margin: 15px 0 10px 0;">No Orders Available</h4>
+                    <p style="color: #856404; margin: 0;">
+                        Only orders with status <strong>CONFIRMED</strong>, <strong>PROCESSING</strong>, <strong>SHIPPED</strong>, or <strong>DELIVERED</strong> can generate invoices.
+                    </p>
+                    <p style="color: #856404; margin: 10px 0 0 0; font-size: 14px;">
+                        Orders must also have <strong>VERIFIED PAYMENT</strong>. Check <a href="adminPaymentVerification.php" style="color: #e74c3c; font-weight: 600;">Payment Verification</a>.
+                    </p>
+                </div>
+            <?php else: ?>
+                <select onchange="if(this.value) window.location.href='adminCreateInvoice.php?order_id=' + this.value" style="width: 100%; padding: 12px; font-size: 14px; border: 2px solid #ddd; border-radius: 8px;">
+                    <option value="">-- Select an Order to Print Invoice/Receipt --</option>
+                    <?php foreach ($available_orders as $order): ?>
+                        <option value="<?php echo $order['order_id']; ?>" 
+                                <?php echo ($order_id == $order['order_id']) ? 'selected' : ''; ?>>
+                            Order #<?php echo str_pad($order['order_id'], 8, '0', STR_PAD_LEFT); ?> | 
+                            <?php echo htmlspecialchars($order['full_name']); ?> | 
+                            ₱<?php echo number_format($order['total_amount'], 2); ?> | 
+                            <?php echo date('M d, Y', strtotime($order['order_date'])); ?> | 
                             <?php echo strtoupper($order['status']); ?>
-                        </span>
-                    </option>
-                <?php endforeach; ?>
-            </select>
+                            <?php if ($order['tracking_number']): ?>
+                                | 📦 <?php echo $order['tracking_number']; ?>
+                            <?php endif; ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            <?php endif; ?>
         </div>
 
         <?php if ($order_data && !empty($order_items)): ?>
             <div class="invoice-preview" id="invoiceContent">
+                <!-- Invoice Header -->
                 <div class="invoice-header">
                     <div class="company-info">
                         <h1>Lalal & Co.</h1>
                         <p>Perfume & Fragrance Shop</p>
-                        <p>Email: contact@lalalco.com</p>
+                        <p>Email: lalalandc@gmail.com</p>
                         <p>Phone: +63 XXX XXX XXXX</p>
                     </div>
                     <div class="invoice-details">
-                        <div class="invoice-number">INVOICE</div>
+                        <div class="invoice-number"><?php echo $order_data['status'] === 'delivered' ? 'RECEIPT' : 'INVOICE'; ?></div>
                         <p><strong>#<?php echo str_pad($order_data['order_id'], 8, '0', STR_PAD_LEFT); ?></strong></p>
-                        <p>Date: <?php echo date('M d, Y', strtotime($order_data['order_date'])); ?></p>
-                        <p>Status: <strong><?php echo strtoupper($order_data['status']); ?></strong></p>
+                        <p>Order Date: <?php echo date('M d, Y', strtotime($order_data['order_date'])); ?></p>
+                        <?php if ($order_data['status'] === 'delivered'): ?>
+                            <p>Delivered: <?php echo date('M d, Y', strtotime($order_data['updated_at'])); ?></p>
+                        <?php endif; ?>
+                        <p><span class="status-badge status-<?php echo $order_data['status']; ?>"><?php echo strtoupper($order_data['status']); ?></span></p>
                     </div>
                 </div>
 
+                <!-- J&T Express Tracking/Waybill Section -->
+                <?php if ($order_data['status'] === 'delivered'): ?>
+                    <!-- Delivered: Show completion -->
+                    <?php if (!empty($order_data['tracking_number'])): ?>
+                    <div class="waybill-section">
+                        <div style="text-align: center; margin-bottom: 20px;">
+                            <span class="jnt-logo">📦 J&T EXPRESS - DELIVERY COMPLETED</span>
+                        </div>
+                        <div class="tracking-display">
+                            <?php echo htmlspecialchars($order_data['tracking_number']); ?>
+                        </div>
+                        <div style="text-align: center; margin-top: 15px;">
+                            <p style="color: #4CAF50; font-weight: 600; margin: 5px 0;">
+                                ✅ Package Successfully Delivered
+                            </p>
+                            <?php if ($order_data['delivery_confirmed']): ?>
+                                <p style="color: #666; font-size: 13px; margin: 5px 0;">
+                                    Customer confirmed delivery on: <?php echo date('M d, Y h:i A', strtotime($order_data['delivery_confirmed_date'])); ?>
+                                </p>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                    <?php else: ?>
+                    <div class="waybill-section">
+                        <div style="text-align: center; padding: 20px;">
+                            <span class="jnt-logo">📦 J&T EXPRESS</span>
+                            <p style="margin: 15px 0 0 0; color: #4CAF50; font-weight: 600;">
+                                ✅ Order Delivered Successfully
+                            </p>
+                        </div>
+                    </div>
+                    <?php endif; ?>
+                    
+                <?php elseif (in_array($order_data['status'], ['shipped', 'processing'])): ?>
+                    <!-- Shipped/Processing: Show tracking -->
+                    <?php if (!empty($order_data['tracking_number'])): ?>
+                    <div class="waybill-section">
+                        <div style="text-align: center; margin-bottom: 20px;">
+                            <span class="jnt-logo">📦 J&T EXPRESS WAYBILL</span>
+                        </div>
+                        <div class="tracking-display">
+                            <?php echo htmlspecialchars($order_data['tracking_number']); ?>
+                        </div>
+                        <div style="text-align: center; margin-top: 15px;">
+                            <p style="color: #2196F3; font-weight: 600; margin: 5px 0;">
+                                <?php echo $order_data['status'] === 'shipped' ? '🚚 In Transit' : '📦 Being Prepared'; ?>
+                            </p>
+                            <p style="font-size: 12px; color: #666; margin: 5px 0;">
+                                Track at: <a href="https://www.jtexpress.ph/trajectoryQuery?waybillNo=<?php echo urlencode($order_data['tracking_number']); ?>" target="_blank" style="color: #e74c3c; font-weight: 600;">www.jtexpress.ph</a>
+                            </p>
+                        </div>
+                    </div>
+                    <?php else: ?>
+                    <div class="waybill-section">
+                        <div style="text-align: center; padding: 20px;">
+                            <span class="jnt-logo">📦 J&T EXPRESS</span>
+                            <p style="margin: 15px 0 0 0; color: #ff9800; font-weight: 600;">
+                                ⏳ Tracking number will be added when shipped
+                            </p>
+                        </div>
+                    </div>
+                    <?php endif; ?>
+                    
+                <?php else: ?>
+                    <!-- Confirmed: Awaiting preparation -->
+                    <div class="waybill-section">
+                        <div style="text-align: center; padding: 30px;">
+                            <span class="jnt-logo">📦 J&T EXPRESS</span>
+                            <p style="margin: 15px 0 0 0; color: #856404; font-weight: 600;">
+                                ⏳ Order Confirmed - Awaiting Preparation
+                            </p>
+                            <p style="margin: 10px 0 0 0; color: #666; font-size: 13px;">
+                                Tracking number will be provided once shipped
+                            </p>
+                        </div>
+                    </div>
+                <?php endif; ?>
+
+                <!-- Billing Information -->
                 <div class="billing-section">
                     <div class="billing-info">
                         <h3>Bill To:</h3>
@@ -414,31 +312,36 @@ renderAdminHeader()
                     </div>
                     
                     <div class="billing-info">
-                        <h3>Payment Information:</h3>
-                        <p><strong>Method:</strong> <?php echo strtoupper($order_data['payment_method']); ?></p>
+                        <h3>Payment & Status:</h3>
+                        <p><strong>Payment Method:</strong> <?php echo strtoupper($order_data['payment_method']); ?></p>
                         <p><strong>Payment Status:</strong> 
-                            <span class="status-badge status-<?php echo $order_data['payment_status']; ?>">
-                                <?php echo strtoupper($order_data['payment_status']); ?>
+                            <span class="status-badge payment-verified">✓ VERIFIED & PAID</span>
+                        </p>
+                        <p><strong>Order Status:</strong> 
+                            <span class="status-badge status-<?php echo $order_data['status']; ?>">
+                                <?php 
+                                switch($order_data['status']) {
+                                    case 'confirmed': echo '✓ CONFIRMED'; break;
+                                    case 'processing': echo '📦 PROCESSING'; break;
+                                    case 'shipped': echo '🚚 SHIPPED'; break;
+                                    case 'delivered': echo '✅ DELIVERED'; break;
+                                    default: echo strtoupper($order_data['status']);
+                                }
+                                ?>
                             </span>
                         </p>
-                        <?php if (in_array($order_data['status'], ['shipped', 'delivered'])): ?>
-                            <?php if (!empty($order_data['tracking_number'])): ?>
-                                </div>
-                            <?php else: ?>
-                                <div class="tracking-info tracking-pending">
-                                    <p style="margin: 0; color: #856404;">
-                                        <strong>Tracking Number:</strong> Being processed
-                                    </p>
-                                </div>
-                            <?php endif; ?>
-                        <?php else: ?>
-                            <p style="margin-top: 10px; color: #6c757d; font-style: italic; font-size: 13px;">
-                                Tracking number will be provided once shipped
+                        <p><strong>Courier Service:</strong> 
+                            <span style="color: #e74c3c; font-weight: 600;">📦 J&T Express</span>
+                        </p>
+                        <?php if ($order_data['status'] === 'delivered' && $order_data['delivery_confirmed']): ?>
+                            <p><strong>Confirmed By Customer:</strong> 
+                                <span style="color: #4CAF50; font-weight: 600;">✓ Yes</span>
                             </p>
                         <?php endif; ?>
                     </div>
                 </div>
 
+                <!-- Order Items Table -->
                 <table class="items-table">
                     <thead>
                         <tr>
@@ -463,6 +366,7 @@ renderAdminHeader()
                     </tbody>
                 </table>
 
+                <!-- Totals -->
                 <div class="totals-section">
                     <div class="totals-box">
                         <div class="total-row">
@@ -470,7 +374,7 @@ renderAdminHeader()
                             <span>₱<?php echo number_format($order_data['total_amount'], 2); ?></span>
                         </div>
                         <div class="total-row">
-                            <span>Shipping:</span>
+                            <span>Shipping (J&T Express):</span>
                             <span>₱0.00</span>
                         </div>
                         <div class="total-row grand-total">
@@ -488,18 +392,48 @@ renderAdminHeader()
                 <?php endif; ?>
 
                 <div style="margin-top: 50px; padding-top: 20px; border-top: 1px solid #ddd; text-align: center; color: #666; font-size: 12px;">
-                    <p>Thank you for your business!</p>
-                    <p>This is a computer-generated invoice and does not require a signature.</p>
+                    <p><strong>Thank you for your business! ✨</strong></p>
+                    <p>
+                        <?php if ($order_data['status'] === 'delivered'): ?>
+                            This is your official receipt for order #<?php echo str_pad($order_data['order_id'], 8, '0', STR_PAD_LEFT); ?>
+                        <?php else: ?>
+                            This is your invoice for order #<?php echo str_pad($order_data['order_id'], 8, '0', STR_PAD_LEFT); ?>
+                        <?php endif; ?>
+                    </p>
+                    <p style="margin-top: 10px;">
+                        <?php 
+                        switch($order_data['status']) {
+                            case 'confirmed':
+                                echo '<span style="color: #2196F3; font-weight: 600;">✓ Order confirmed and being prepared for shipment</span>';
+                                break;
+                            case 'processing':
+                                echo '<span style="color: #ff9800; font-weight: 600;">📦 Order is being processed and packed</span>';
+                                break;
+                            case 'shipped':
+                                echo '<span style="color: #9C27B0; font-weight: 600;">🚚 Order is on the way via J&T Express</span>';
+                                break;
+                            case 'delivered':
+                                echo '<span style="color: #4CAF50; font-weight: 600;">✅ Order completed and delivered successfully</span>';
+                                break;
+                        }
+                        ?>
+                    </p>
+                    <p style="margin-top: 15px; font-style: italic;">
+                        We hope you enjoy your Lalal & Co. products!
+                    </p>
                 </div>
             </div>
 
             <div class="invoice-actions">
                 <button class="btn btn-primary" onclick="window.print()">
-                    <i class='bx bx-printer'></i> Print Invoice
+                    <i class='bx bx-printer'></i> Print <?php echo $order_data['status'] === 'delivered' ? 'Receipt' : 'Invoice'; ?>
                 </button>
                 <button class="btn btn-secondary" onclick="downloadPDF()">
                     <i class='bx bx-download'></i> Download PDF
                 </button>
+                <a href="adminOrders.php" class="btn" style="background: #2196F3; color: white; text-decoration: none;">
+                    <i class='bx bx-arrow-back'></i> Back to Orders
+                </a>
             </div>
         <?php elseif ($order_id && empty($order_items)): ?>
             <div class="empty-state">
@@ -518,19 +452,16 @@ renderAdminHeader()
 
     <script>
         function downloadPDF() {
-            const userAgent = navigator.userAgent.toLowerCase();
+            const orderStatus = '<?php echo $order_data['status'] ?? ''; ?>';
+            const docType = orderStatus === 'delivered' ? 'receipt' : 'invoice';
             
-            if (userAgent.includes('chrome') || userAgent.includes('edge')) {
-                alert('To save as PDF:\n\n1. Click "Print Invoice" button\n2. In the print dialog, select "Save as PDF" as the destination\n3. Click "Save"\n\nNote: Make sure "Background graphics" is enabled in print settings for best results.');
-            } else if (userAgent.includes('firefox')) {
-                alert('To save as PDF:\n\n1. Click "Print Invoice" button\n2. In the print dialog, select "Save to PDF" or "Microsoft Print to PDF"\n3. Click "Save"\n\nNote: Enable "Print backgrounds" in the print preview for full colors.');
-            } else {
-                alert('To save as PDF:\n\n1. Click "Print Invoice" button\n2. Select "Save as PDF" or a PDF printer in the print dialog\n3. Click "Save"');
-            }
-            
-            // Trigger print dialog
+            alert('To save as PDF:\n\n1. Click "Print ' + (docType === 'receipt' ? 'Receipt' : 'Invoice') + '" button\n2. In the print dialog, select "Save as PDF" as the destination\n3. Enable "Background graphics" for full colors\n4. Click "Save"\n\nYour ' + docType + ' will be saved with all details including J&T Express tracking (if available).');
             window.print();
         }
+
+        // Debug: Show order count on load
+        console.log('Available orders (Confirmed to Delivered): <?php echo count($available_orders); ?>');
     </script>
 </body>
 </html>
+<?php $conn->close(); ?>

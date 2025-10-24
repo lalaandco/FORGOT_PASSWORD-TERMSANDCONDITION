@@ -1,0 +1,171 @@
+add this 
+require 'vendor/autoload.php';
+use PHPMailer\PHPMailer\PHPMailer;
+use PHPMailer\PHPMailer\Exception;
+
+
+
+after
+session_start(); 
+include 'admin_header.php'; 
+
+find this
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
+    $order_id = intval($_POST['order_id']);
+    $new_status = $_POST['status'];
+    $tracking_number = $_POST['tracking_number'] ?? '';
+    
+    $stmt = $conn->prepare("UPDATE orders SET status = ?, tracking_number = ? WHERE order_id = ?");
+    $stmt->bind_param("ssi", $new_status, $tracking_number, $order_id);
+    
+    if ($stmt->execute()) {
+        $success_message = "Order status updated successfully";
+        header("Location: adminOrders.php?status=" . urlencode($status_filter) . "&sale_type=" . urlencode($sale_type));
+        exit();
+    } else {
+        $error_message = "Failed to update order status";
+    }
+    
+    $stmt->close();
+}
+
+replace it with this
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
+    $order_id = intval($_POST['order_id']);
+    $new_status = $_POST['status'];
+    $tracking_number = $_POST['tracking_number'] ?? '';
+
+    // Update order in DB
+    $stmt = $conn->prepare("UPDATE orders SET status = ?, tracking_number = ? WHERE order_id = ?");
+    $stmt->bind_param("ssi", $new_status, $tracking_number, $order_id);
+
+    if ($stmt->execute()) {
+        // ✅ Fetch customer info
+        $getUser = $conn->prepare("SELECT full_name, user_email FROM orders WHERE order_id = ?");
+        $getUser->bind_param("i", $order_id);
+        $getUser->execute();
+        $result = $getUser->get_result();
+        $orderData = $result->fetch_assoc();
+        $getUser->close();
+
+        if ($orderData && !empty($orderData['user_email'])) {
+            $customerName = htmlspecialchars($orderData['full_name']);
+            $customerEmail = $orderData['user_email'];
+
+            // 🧾 Format order ID and tracking
+            $formattedOrderID = str_pad($order_id, 8, '0', STR_PAD_LEFT);
+            $trackingInfo = $tracking_number
+                ? "<p style='font-size: 16px; color: #4a4a4a;'><strong>📦 Tracking Number:</strong> {$tracking_number}</p>"
+                : "";
+
+            // 🎨 Styled HTML email
+            $body = // Build HTML email body (styled, dynamic message)
+                $greeting = "<p style='font-size: 16px;'>Dear <strong>{$customerName}</strong>,</p>";
+
+            $statusMessages = [
+                'pending' => "Your order has been received and is awaiting confirmation.",
+                'confirmed' => "Your order has been confirmed and will be processed soon.",
+                'processing' => "We’re carefully preparing your order for shipment.",
+                'shipped' => "Your order is on its way! You can expect delivery soon.",
+                'delivered' => "🎉 Your order has been delivered! We hope you enjoy your perfume and thank you for choosing Lalal & Co.",
+                'cancelled' => "Your order has been cancelled. If this wasn’t you, please contact our support.",
+                'refunded' => "Your refund has been processed successfully. We’re sorry for any inconvenience.",
+                'refund_pending' => "Your refund request is being reviewed and will be processed shortly.",
+                'cancellation_pending' => "Your cancellation request is under review and will be processed soon."
+            ];
+
+            $messageText = $statusMessages[$new_status] ?? "Your order status has been updated.";
+
+            $trackingSection = '';
+            if (!empty($tracking_number)) {
+                $trackingSection = "
+        <div style='margin: 20px 0; padding: 10px; background: #f9f9f9; border-radius: 8px;'>
+            <p style='font-size: 15px; margin: 5px 0;'><strong>📦 Tracking Number:</strong> {$tracking_number}</p>
+            <p style='font-size: 13px; color: #777;'>Track your shipment on the J&T Express website or app.</p>
+        </div>
+    ";
+            }
+
+            $body = "
+    <div style='background-color: #f7f5f0; padding: 40px; font-family: Arial, sans-serif;'>
+        <div style='max-width: 600px; margin: auto; background: #ffffff; border-radius: 10px; 
+                    box-shadow: 0 4px 15px rgba(0,0,0,0.05); overflow: hidden;'>
+
+            <div style='background-color: #b38b59; text-align: center; padding: 20px 10px;'>
+                <h1 style='color: #ffffff; font-size: 22px; letter-spacing: 1px; margin: 0;'>Order Update</h1>
+            </div>
+
+            <div style='padding: 30px 40px; color: #333333;'>
+                {$greeting}
+                <p style='font-size: 16px; line-height: 1.6;'>
+                    Your order <strong>#{$formattedOrderID}</strong> has been updated to:
+                </p>
+
+                <div style='text-align: center; margin: 25px 0;'>
+                    <span style='display: inline-block; padding: 12px 25px; background-color: #b38b59; 
+                                 color: #fff; font-size: 18px; font-weight: bold; border-radius: 30px;
+                                 text-transform: capitalize;'>
+                        {$new_status}
+                    </span>
+                </div>
+
+                <p style='font-size: 15px; color: #555;'>{$messageText}</p>
+
+                {$trackingSection}
+
+                <hr style='border: none; border-top: 1px solid #ddd; margin: 30px 0;'>
+
+                <p style='font-size: 13px; color: #999; text-align: center;'>
+                    This is an automated message. Please do not reply.<br>
+                    For questions, contact our support at 
+                    <a href='mailto:lalaandc2025@gmail.com' style='color: #b38b59; text-decoration: none;'>lalaandc2025@gmail.com</a>.
+                </p>
+            </div>
+
+            <div style='background-color: #f1eee8; text-align: center; padding: 15px; font-size: 13px; color: #7a6a58;'>
+                © 2025 Lalal & Co. All Rights Reserved.
+            </div>
+        </div>
+    </div>
+";
+
+
+
+            $mail = new PHPMailer(true);
+            try {
+                $mail->isSMTP();
+                $mail->Host = 'smtp.gmail.com';
+                $mail->SMTPAuth = true;
+                $mail->Username = 'lalaandc2025@gmail.com';
+                $mail->Password = 'ujom buqb vbxx jacx'; // Google App password
+                $mail->SMTPSecure = 'tls';
+                $mail->Port = 587;
+
+                $mail->setFrom('lalaandc2025@gmail.com', 'Lalal & Co.');
+                $mail->addAddress($customerEmail, $customerName);
+
+                $mail->isHTML(true);
+                $mail->Subject = "Order #{$formattedOrderID} Status Update - Lalal & Co.";
+                $mail->Body = $body;
+
+                $mail->send();
+                $success_message = "✅ Order updated and email sent to customer.";
+            } catch (Exception $e) {
+                $success_message = "⚠️ Order updated, but email failed to send: " . htmlspecialchars($mail->ErrorInfo);
+            }
+        }
+
+        header("Location: adminOrders.php?status=" . urlencode($status_filter) . "&sale_type=" . urlencode($sale_type));
+        exit();
+    } else {
+        $error_message = "❌ Failed to update order status.";
+    }
+
+    $stmt->close();
+}
+
+before $all_transactions = [];
+
+
+
+

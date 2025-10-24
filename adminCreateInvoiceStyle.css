@@ -1,0 +1,412 @@
+@media print {
+    /* Hide everything except invoice container */
+    body * {
+        visibility: hidden;
+    }
+    
+    .invoice-container,
+    .invoice-container * {
+        visibility: visible;
+    }
+    
+    /* Position the invoice at the top left */
+    .invoice-container {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        margin: 0;
+        padding: 0;
+        font-size: 12px !important;
+    }
+    
+    /* Reset body for clean print */
+    body {
+        margin: 0;
+        padding: 0;
+        background: white !important;
+        font-size: 12px;
+    }
+    
+    /* Make invoice compact for A4 */
+    .invoice-preview {
+        box-shadow: none !important;
+        margin: 0 !important;
+        padding: 15px !important;
+        background: white !important;
+        page-break-after: avoid;
+        transform: scale(0.95);
+        transform-origin: top left;
+    }
+    
+    /* Compact invoice header */
+    .invoice-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: start;
+        margin-bottom: 20px !important;
+        padding-bottom: 10px !important;
+        border-bottom: 2px solid #4CAF50 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+    
+    .company-info h1 {
+        font-size: 18px !important;
+        margin-bottom: 5px !important;
+        color: #4CAF50 !important;
+    }
+    
+    .company-info p {
+        font-size: 10px !important;
+        margin: 2px 0 !important;
+    }
+    
+    .invoice-details {
+        text-align: right;
+    }
+    
+    .invoice-number {
+        font-size: 16px !important;
+        font-weight: bold;
+    }
+    
+    .invoice-details p {
+        font-size: 10px !important;
+        margin: 2px 0 !important;
+    }
+    
+    /* Compact waybill section */
+    .waybill-section {
+        border: 1px dashed #e74c3c !important;
+        padding: 10px !important;
+        margin: 15px 0 !important;
+        background: #fff5f5 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+    
+    .jnt-logo {
+        font-size: 16px !important;
+        margin-bottom: 8px !important;
+    }
+    
+    .tracking-display {
+        font-size: 14px !important;
+        padding: 8px !important;
+        margin: 8px 0 !important;
+        letter-spacing: 1px;
+    }
+    
+    /* Compact billing section */
+    .billing-section {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px !important;
+        margin-bottom: 20px !important;
+    }
+    
+    .billing-info h3 {
+        font-size: 12px !important;
+        margin-bottom: 8px !important;
+        color: #4CAF50 !important;
+    }
+    
+    .billing-info p {
+        font-size: 10px !important;
+        margin: 2px 0 !important;
+    }
+    
+    /* Compact status badges */
+    .status-badge {
+        padding: 2px 6px !important;
+        font-size: 8px !important;
+        border-radius: 8px !important;
+    }
+    
+    /* Compact table */
+    .items-table {
+        margin-bottom: 15px !important;
+        font-size: 10px !important;
+    }
+    
+    .items-table th {
+        padding: 6px 8px !important;
+        font-size: 10px !important;
+        background: #f8f9fa !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+    
+    .items-table td {
+        padding: 4px 8px !important;
+        font-size: 10px !important;
+    }
+    
+    /* Compact totals */
+    .totals-section {
+        margin-top: 10px !important;
+    }
+    
+    .totals-box {
+        width: 250px !important;
+    }
+    
+    .total-row {
+        padding: 4px 0 !important;
+        font-size: 11px !important;
+    }
+    
+    .total-row.grand-total {
+        font-size: 12px !important;
+        padding-top: 8px !important;
+        margin-top: 5px !important;
+        border-top: 2px solid #4CAF50 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+    
+    /* Compact footer */
+    .invoice-preview > div:last-child {
+        margin-top: 20px !important;
+        padding-top: 10px !important;
+        font-size: 9px !important;
+    }
+    
+    .invoice-preview > div:last-child p {
+        margin: 3px 0 !important;
+    }
+    
+    /* Hide non-print elements */
+    .header,
+    .order-selector,
+    .invoice-actions,
+    button,
+    select {
+        display: none !important;
+    }
+    
+    /* Prevent page breaks */
+    .invoice-header,
+    .billing-section,
+    .items-table,
+    .totals-section {
+        page-break-inside: avoid;
+    }
+    
+    /* Ensure black text for printing */
+    * {
+        color: #000 !important;
+    }
+}
+    
+    /* ========== SCREEN STYLES ========== */
+    .invoice-container {
+        max-width: 1200px;
+        margin: 20px auto;
+        padding: 20px;
+    }
+    
+    .order-selector {
+        background: white;
+        padding: 25px;
+        border-radius: 10px;
+        margin-bottom: 30px;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    }
+    
+    .order-selector h3 {
+        margin-bottom: 20px;
+    }
+    
+    .order-selector select {
+        width: 100%;
+        padding: 12px;
+        border: 1px solid #ddd;
+        border-radius: 5px;
+        font-size: 14px;
+    }
+    
+    .invoice-preview {
+        background: white;
+        padding: 40px;
+        border-radius: 10px;
+        box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        margin-bottom: 20px;
+    }
+    
+    .invoice-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: start;
+        margin-bottom: 40px;
+        padding-bottom: 20px;
+        border-bottom: 3px solid #4CAF50;
+    }
+    
+    .company-info h1 {
+        color: #4CAF50;
+        margin-bottom: 10px;
+    }
+    
+    .invoice-details {
+        text-align: right;
+    }
+    
+    .invoice-number {
+        font-size: 24px;
+        font-weight: bold;
+        color: #333;
+    }
+    
+    .billing-section {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 40px;
+        margin-bottom: 40px;
+    }
+    
+    .billing-info h3 {
+        color: #4CAF50;
+        margin-bottom: 15px;
+        font-size: 16px;
+    }
+    
+    .billing-info p {
+        margin: 5px 0;
+        color: #666;
+    }
+    
+    .items-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-bottom: 30px;
+    }
+    
+    .items-table thead {
+        background: #f8f9fa;
+    }
+    
+    .items-table th {
+        padding: 15px;
+        text-align: left;
+        font-weight: 600;
+        border-bottom: 2px solid #dee2e6;
+    }
+    
+    .items-table td {
+        padding: 12px 15px;
+        border-bottom: 1px solid #dee2e6;
+    }
+    
+    .totals-section {
+        display: flex;
+        justify-content: flex-end;
+        margin-top: 20px;
+    }
+    
+    .totals-box {
+        width: 300px;
+    }
+    
+    .total-row {
+        display: flex;
+        justify-content: space-between;
+        padding: 10px 0;
+    }
+    
+    .total-row.grand-total {
+        border-top: 2px solid #4CAF50;
+        margin-top: 10px;
+        padding-top: 15px;
+        font-size: 18px;
+        font-weight: bold;
+    }
+    
+    .invoice-actions {
+        display: flex;
+        gap: 15px;
+        justify-content: center;
+        margin-top: 30px;
+    }
+    
+    .btn {
+        padding: 12px 30px;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+        font-size: 14px;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        text-decoration: none;
+    }
+    
+    .btn-primary {
+        background: #4CAF50;
+        color: white;
+    }
+    
+    .btn-secondary {
+        background: #2196F3;
+        color: white;
+    }
+    
+    .btn:hover {
+        opacity: 0.9;
+    }
+    
+    .empty-state {
+        text-align: center;
+        padding: 60px 20px;
+        color: #666;
+    }
+    
+    .empty-state i {
+        font-size: 64px;
+        margin-bottom: 20px;
+        color: #ddd;
+    }
+    
+    .status-badge {
+        display: inline-block;
+        padding: 6px 12px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+    }
+    
+    .status-confirmed {
+        background: #d4edda;
+        color: #155724;
+    }
+    
+    .status-processing {
+        background: #fff3cd;
+        color: #856404;
+    }
+    
+    .status-shipped {
+        background: #cce5ff;
+        color: #004085;
+    }
+    
+    .status-delivered {
+        background: #d1ecf1;
+        color: #0c5460;
+    }
+    
+    /* ADDED: Tracking number conditional display */
+    .tracking-info {
+        margin-top: 10px;
+        padding: 10px;
+        background: #f8f9fa;
+        border-radius: 5px;
+        border-left: 3px solid #4CAF50;
+    }
+    
+    .tracking-pending {
+        border-left-color: #ffc107;
+        background: #fff3cd;
+    }

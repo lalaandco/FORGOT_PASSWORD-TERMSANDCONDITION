@@ -1,0 +1,155 @@
+/* ===== Base Styling ===== */
+body {
+    font-family: 'Poppins', sans-serif;
+    background: linear-gradient(135deg, #f9f6f2, #f2ebe5);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    margin: 0;
+}
+
+/* ===== Main Container ===== */
+.verify-container {
+    background: #ffffff;
+    border-radius: 16px;
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.1);
+    width: 90%;
+    max-width: 420px;
+    padding: 40px 30px;
+    text-align: center;
+    position: relative;
+    animation: fadeInUp 0.5s ease;
+}
+
+/* ===== Header ===== */
+.verify-container h2 {
+    color: #3a2e25;
+    font-weight: 600;
+    margin-bottom: 10px;
+}
+
+.verify-container p {
+    color: #6b5f57;
+    font-size: 14px;
+    margin-bottom: 20px;
+    line-height: 1.5;
+}
+
+/* ===== Inputs ===== */
+.verify-container input[type="text"],
+.verify-container input[type="submit"],
+.verify-container button {
+    width: 100%;
+    padding: 12px;
+    margin-top: 12px;
+    border-radius: 10px;
+    border: 1px solid #ddd;
+    font-size: 15px;
+    box-sizing: border-box;
+    transition: all 0.3s ease;
+}
+
+/* Input Field */
+.verify-container input[type="text"] {
+    background-color: #fafafa;
+}
+
+.verify-container input[type="text"]:focus {
+    border-color: #c19a6b;
+    box-shadow: 0 0 6px rgba(193, 154, 107, 0.4);
+    outline: none;
+}
+
+/* ===== Buttons ===== */
+.verify-container input[type="submit"],
+.verify-container button {
+    background-color: #c19a6b;
+    color: #fff;
+    border: none;
+    font-weight: 500;
+    cursor: pointer;
+    letter-spacing: 0.5px;
+    transition: background 0.3s ease, transform 0.2s ease;
+}
+
+.verify-container input[type="submit"]:hover,
+.verify-container button:hover {
+    background-color: #a88456;
+    transform: scale(1.03);
+}
+
+.verify-container button:disabled {
+    background-color: #ddd;
+    color: #999;
+    cursor: not-allowed;
+    transform: none;
+}
+
+/* ===== Back Button ===== */
+.action-links {
+    margin-top: 18px;
+}
+
+.back-btn {
+    display: inline-block;
+    color: #c19a6b;
+    font-weight: 500;
+    text-decoration: none;
+    font-size: 14px;
+    transition: color 0.3s ease;
+}
+
+.back-btn:hover {
+    color: #a88456;
+    text-decoration: underline;
+}
+
+/* ===== Messages ===== */
+.message {
+    margin-top: 18px;
+    padding: 12px;
+    border-radius: 8px;
+    font-size: 14px;
+    color: #555;
+    line-height: 1.4;
+}
+
+.message.success {
+    background: #e7f8e7;
+    color: #1b7a1b;
+    border: 1px solid #b2e3b2;
+}
+
+.message.error {
+    background: #ffeaea;
+    color: #b10000;
+    border: 1px solid #ffcccc;
+}
+
+/* ===== Animation ===== */
+@keyframes fadeInUp {
+    from {
+        opacity: 0;
+        transform: translateY(30px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* ===== Responsive ===== */
+@media (max-width: 480px) {
+    .verify-container {
+        padding: 30px 20px;
+    }
+
+    .verify-container h2 {
+        font-size: 20px;
+    }
+
+    .verify-container p {
+        font-size: 13px;
+    }
+}

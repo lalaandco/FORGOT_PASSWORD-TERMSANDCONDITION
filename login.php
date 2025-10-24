@@ -45,8 +45,8 @@ function isActiveForm($formName, $activeForm)
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
-    <link rel="icon" href="images/4.png" type="image/png">
-    <link rel="stylesheet" href="logins.css">
+    <link rel="icon" href="images/loginLogo.png" type="image/x-icon">
+    <link rel="stylesheet" href="login.css">
     <title>Log In and Register</title>
 </head>
 
@@ -75,7 +75,7 @@ function isActiveForm($formName, $activeForm)
                 <input type="submit" value="Log In" name="login" style="margin-top: 20px;"><br>
 
                 <div class="forgot-password">
-                    <a href="forgot_password.php">Forgot Password?</a>
+                    <a href="forgot_password.php" target="_self">Forgot Password?</a>
                 </div>
 
                 <h2 class="or"><span>OR</span></h2>
@@ -216,54 +216,113 @@ function isActiveForm($formName, $activeForm)
             <span class="close-btn">&times;</span>
             <h2>Terms and Conditions</h2>
             <p>
-                Welcome to Lalal & Co.! By creating an account, you agree to the following:
+                Welcome to <strong>Lalal & Co.</strong>! By creating an account and using our services, you agree to the following terms and conditions:
             </p>
             <ul>
-                <li>You will provide accurate and truthful information during registration.</li>
-                <li>You are responsible for maintaining the confidentiality of your account credentials.</li>
-                <li>Orders are subject to product availability and confirmation of payment.</li>
-                <li>We reserve the right to update prices, products, and policies without prior notice.</li>
-                <li>Personal data collected will be used only for order processing and customer support.</li>
-                <li>Returns or refunds follow our shop’s official return policy.</li>
+                <li><strong>Account Registration:</strong> You will provide accurate and truthful information during registration. You are responsible for maintaining the confidentiality of your account credentials.</li>
+                
+                <li><strong>Order Processing:</strong> All orders are subject to product availability and confirmation of payment. We reserve the right to cancel orders if products are unavailable.</li>
+                
+                <li><strong>Pricing & Products:</strong> We reserve the right to update prices, products, and policies without prior notice. All prices are in Philippine Pesos (₱).</li>
+                
+                <li><strong>Payment:</strong> Payment must be completed before order processing. We accept GCash, PayPal, Mastercard, and Cash on Delivery (COD). Payment verification may take 1-2 business days.</li>
+                
+                <li><strong>Shipping:</strong> Orders are shipped via J&T Express. Delivery times may vary depending on location. Tracking numbers will be provided once items are shipped.</li>
+                
+                <li><strong>Privacy & Data:</strong> Personal data collected (name, address, contact details) will be used only for order processing, shipping, and customer support. We do not sell or share your information with third parties.</li>
+                
+                <li><strong>Returns & Refunds:</strong> Returns or refunds follow our shop's official return policy. Products must be unused and in original packaging. Refund requests must be submitted with proof (video/photos).</li>
+                
+                <li><strong>Product Quality:</strong> We strive to provide accurate product descriptions and images. However, actual products may vary slightly due to monitor settings or manufacturing variations.</li>
+                
+                <li><strong>Cancellations:</strong> Orders can be cancelled before shipping. Once shipped, cancellation is not possible, but you may request a return upon delivery.</li>
+                
+                <li><strong>User Conduct:</strong> You agree not to misuse our platform, submit fraudulent orders, or engage in any activity that may harm our business or other users.</li>
+                
+                <li><strong>Changes to Terms:</strong> We reserve the right to modify these terms at any time. Continued use of our services constitutes acceptance of updated terms.</li>
             </ul>
-            <p>By continuing to register, you confirm that you have read and agreed to these terms.</p>
+            <p style="margin-top: 20px; font-weight: 600; color: #6b4f3a;">
+                By clicking "I Agree" below or by registering, you confirm that you have read, understood, and agreed to these Terms and Conditions.
+            </p>
+            
+            <!-- Accept Button -->
+            <button class="modal-accept-btn" onclick="acceptTerms()">
+                I Agree & Accept
+            </button>
         </div>
     </div>
 
     <script>
-        const modal = document.getElementById("termsModal");
-        const btn = document.getElementById("showTerms");
-        const closeBtn = document.querySelector(".close-btn");
-        const loginContainer = document.querySelector(".login-container");
+        
+            const modal = document.getElementById("termsModal");
+            const btn = document.getElementById("showTerms");
+            const closeBtn = document.querySelector(".close-btn");
 
-        // Show modal and hide login form
-        btn.onclick = function(event) {
-            event.preventDefault();
-            modal.classList.add("show"); // shows the modal (uses flex for centering)
-            loginContainer.style.display = "none"; // hide login container
-        }
+            // Show modal and hide login form
+            btn.onclick = function(event) {
+                event.preventDefault();
+                modal.classList.add("show");
+                document.body.classList.add("modal-active");  // Add this line
+            }
 
-        // Close modal and show login form back
-        closeBtn.onclick = function() {
-            modal.classList.remove("show");
-            loginContainer.style.display = "block";
-        }
-
-        // If user clicks outside modal
-        window.onclick = function(event) {
-            if (event.target == modal) {
+            // Close modal and show login form back
+            function closeModal() {
                 modal.classList.remove("show");
-                loginContainer.style.display = "block";
+                document.body.classList.remove("modal-active");  // Add this line
             }
-        }
 
-        document.querySelector('form').addEventListener('submit', function(event) {
-            const agreeTerms = document.getElementById('agreeTerms');
-            if (!agreeTerms.checked) {
-                alert('Please agree to the Terms and Conditions before registering.');
-                event.preventDefault(); // Stop form from submitting
+            // Close button click
+            closeBtn.onclick = closeModal;
+
+            // Click outside modal to close
+            window.onclick = function(event) {
+                if (event.target == modal) {
+                    closeModal();
+                }
             }
-        });
+
+            // ESC key to close modal
+            document.addEventListener('keydown', function(event) {
+                if (event.key === "Escape" && modal.classList.contains("show")) {
+                    closeModal();
+                }
+            });
+
+            function acceptTerms() {
+                document.getElementById('agreeTerms').checked = true;
+                closeModal();
+            }
+
+            // Form validation - prevent submission if terms not agreed
+            document.querySelector('form[action="login_register.php"]').addEventListener('submit', function(event) {
+                const registerBtn = event.submitter;
+                const agreeTerms = document.getElementById('agreeTerms');
+                
+                // Only validate if it's the register form being submitted
+                if (registerBtn && registerBtn.name === 'register' && !agreeTerms.checked) {
+                    event.preventDefault();
+                    
+                    // Show a nice toast notification instead of alert
+                    showToast('error', 'Terms Required', 'Please read and agree to the Terms and Conditions before registering.');
+                    
+                    // Highlight the checkbox
+                    agreeTerms.parentElement.style.animation = 'shake 0.5s';
+                    setTimeout(() => {
+                        agreeTerms.parentElement.style.animation = '';
+                    }, 500);
+                }
+            });
+
+            // Add shake animation for validation
+            const style = document.createElement('style');
+            style.textContent = `
+                @keyframes shake {
+                    0%, 100% { transform: translateX(0); }
+                    10%, 30%, 50%, 70%, 90% { transform: translateX(-5px); }
+                    20%, 40%, 60%, 80% { transform: translateX(5px); }
+                }
+            `;
+            document.head.appendChild(style);
     </script>
 
     <script>

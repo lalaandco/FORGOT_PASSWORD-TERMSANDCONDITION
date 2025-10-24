@@ -7,6 +7,8 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 require_once 'config.php';
+    use PHPMailer\PHPMailer\PHPMailer;
+    use PHPMailer\PHPMailer\Exception;
 
 // REGISTRATION HANDLER
 if (isset($_POST['register'])){ 
@@ -143,16 +145,56 @@ if (isset($_POST['register'])){
     );
     
     if ($insert->execute()) {
-        // Clear old inputs on success
-        unset($_SESSION['old_inputs']);
-        
-        // Set success message and switch to login form
-        $_SESSION['register_success'] = "Registration successful! Please log in with your credentials.";
-        $_SESSION['active_form'] = "login"; 
-        
+    // ✅ Step 2: Generate and send 6-digit Gmail verification code
+    require 'vendor/autoload.php';
+
+
+    $code = rand(100000, 999999);
+    $expiry = date("Y-m-d H:i:s", strtotime('+10 minutes'));
+
+    // Save verification code & expiry in DB
+    $stmt = $conn->prepare("UPDATE users SET verification_code = ?, code_expiry = ?, is_verified = 0 WHERE email = ?");
+    $stmt->bind_param("sss", $code, $expiry, $email);
+    $stmt->execute();
+
+    // Send the code to user’s Gmail
+    $mail = new PHPMailer(true);
+    try {
+        $mail->isSMTP();
+        $mail->Host = 'smtp.gmail.com';
+        $mail->SMTPAuth = true;
+        $mail->Username = 'lalaandc2025@gmail.com';
+        $mail->Password = 'ujom buqb vbxx jacx'; // your Google App password
+        $mail->SMTPSecure = 'tls';
+        $mail->Port = 587;
+
+        $mail->setFrom('lalaandc2025@gmail.com', 'Lalal & Co.');
+        $mail->addAddress($email);
+        $mail->isHTML(true);
+        $mail->Subject = 'Email Verification - Lalal & Co.';
+        $mail->Body = "
+            <h3>Welcome to Lalal & Co., $name!</h3>
+            <p>To complete your registration, please verify your email address.</p>
+            <p>Your 6-digit verification code is:</p>
+            <h2 style='color:#c19a6b;'>$code</h2>
+            <p>This code will expire in 10 minutes.</p>
+            <br><p>– Lalal & Co. Support</p>
+        ";
+
+        $mail->send();
+    } catch (Exception $e) {
+        $_SESSION['register_error'] = "Registration succeeded but verification email failed: " . $mail->ErrorInfo;
+        $_SESSION['active_form'] = "login";
         header("Location: index.php?page=login");
         exit();
-    } else {
+    }
+
+    // ✅ Redirect user to verification page
+    header("Location: verify_email.php?email=" . urlencode($email));
+    exit();
+    }
+ 
+    else {
         $_SESSION['register_error'] = "Registration failed: " . $conn->error;
         $_SESSION['active_form'] = "register";
         header("Location: index.php?page=login");

@@ -274,6 +274,7 @@ $isLoggedIn = isset($_SESSION["email"]);
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <link rel="icon" href="images/loginLogo.png" type="image/x-icon">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet" href="cart.css">
     <title>Your Bag - Lalal & Co.</title>
@@ -333,10 +334,6 @@ $isLoggedIn = isset($_SESSION["email"]);
                 <br>
                 <p id="paymethods">Accepted Payment Methods</p>
                 <img src="https://gadgetsmagazine.com.ph/wp-content/uploads/2020/05/GCASH-logo.jpg" alt="Gcash" class="payment-icon">
-                <img src="https://financialit.net/sites/default/files/1609314895logo-mastercard-mobile_1_4.png" alt="Mastercard" class="payment-icon">
-                <img src="https://upload.wikimedia.org/wikipedia/commons/a/a4/Paypal_2014_logo.png" alt="Paypal" class="payment-icon">
-                <img src="https://static.vecteezy.com/system/resources/previews/023/253/005/non_2x/cash-on-delivery-solid-icons-simple-stock-illustration-stock-vector.jpg" alt="Cash_on_delivery" class="payment-icon">
-            </div>
         </div>
     </div>
 

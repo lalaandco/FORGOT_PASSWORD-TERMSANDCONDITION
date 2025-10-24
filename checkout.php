@@ -149,6 +149,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['place_order'])) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>GCash Payment - Lalal & Co.</title>
+    <link rel="icon" href="images/loginLogo.png" type="image/x-icon">
     <link rel="stylesheet" href="checkout.css">
 </head>
 <body>

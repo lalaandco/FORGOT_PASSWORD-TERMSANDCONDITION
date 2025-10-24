@@ -25,7 +25,7 @@ if ($isLoggedIn) {
     }
 }
 ?>
-<link rel="stylesheet" href="forIndexs.css">
+<link rel="stylesheet" href="forIndexsx.css">
 <style>
     .dropdown {
         margin-top: 40px;
@@ -489,7 +489,6 @@ if ($isLoggedIn) {
                         
                         <div class="notification-footer">
                             <a href="notification_history.php">
-                                <i class='bx bx-history'></i> View All Notifications
                             </a>
                         </div>
                     </div>

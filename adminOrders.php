@@ -1,6 +1,11 @@
-<?php 
-session_start(); 
-include 'admin_header.php'; 
+<?php
+session_start();
+include 'admin_header.php';
+
+use PHPMailer\PHPMailer\PHPMailer;
+use PHPMailer\PHPMailer\Exception;
+
+require 'vendor/autoload.php';
 
 // Get filter parameters
 $search = $_GET['search'] ?? '';
@@ -15,18 +20,95 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
     $order_id = intval($_POST['order_id']);
     $new_status = $_POST['status'];
     $tracking_number = $_POST['tracking_number'] ?? '';
-    
+
     $stmt = $conn->prepare("UPDATE orders SET status = ?, tracking_number = ? WHERE order_id = ?");
     $stmt->bind_param("ssi", $new_status, $tracking_number, $order_id);
-    
+
     if ($stmt->execute()) {
-        $success_message = "Order status updated successfully";
+
+        // ✅ STEP 2: Send email + create user notification
+        // Fetch user info
+        $user_stmt = $conn->prepare("SELECT full_name, user_email FROM orders WHERE order_id = ?");
+        $user_stmt->bind_param("i", $order_id);
+        $user_stmt->execute();
+        $user_result = $user_stmt->get_result()->fetch_assoc();
+        $user_stmt->close();
+
+        if ($user_result) {
+            $user_name = $user_result['full_name'];
+            $user_email = $user_result['user_email'];
+
+            // ✅ Include PHPMailer
+
+
+            $mail = new PHPMailer(true);
+            try {
+                $mail->isSMTP();
+                $mail->Host = 'smtp.gmail.com';
+                $mail->SMTPAuth = true;
+                $mail->Username = 'lalaandc2025@gmail.com'; // 🔁 change this
+                $mail->Password = 'ujom buqb vbxx jacx';     // 🔁 Gmail App Password
+                $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+                $mail->Port = 587;
+
+                $mail->setFrom('lalaandc2025@gmail.com', 'Lalal & Co');
+                $mail->addAddress($user_email, $user_name);
+                $mail->isHTML(true);
+                $mail->Subject = "Your Order #{$order_id} Status Update";
+
+                // ✅ Generate custom message
+                $statusMessage = match ($new_status) {
+                    'confirmed' => 'Your order has been confirmed and is being prepared.',
+                    'processing' => 'Your order is now being processed.',
+                    'shipped' => "Your order has been shipped! Tracking number: <strong>{$tracking_number}</strong>",
+                    'delivered' => 'Your order has been delivered. Thank you for shopping with us!',
+                    'cancelled' => 'Your order has been cancelled. Contact us if this was an error.',
+                    default => "Your order status has been updated to: {$new_status}.",
+                };
+
+                // ✅ Email body
+                $mail->Body = "
+                <h2>Hello {$user_name},</h2>
+                <p>{$statusMessage}</p>
+                <p style='margin-top:20px;'>
+                    <strong>Order ID:</strong> #" . str_pad($order_id, 8, '0', STR_PAD_LEFT) . "<br>
+                    <strong>New Status:</strong> {$new_status}<br>
+                    " . ($tracking_number ? "<strong>Tracking #:</strong> {$tracking_number}<br>" : "") . "
+                </p>
+                <hr>
+                <p>If you have any questions, contact us at 
+                <a href='mailto:lalalandcosupport@gmail.com'>lalalandcosupport@gmail.com</a></p>
+                <p>– The Lalal & Co Team</p>
+            ";
+
+                $mail->send();
+            } catch (Exception $e) {
+                error_log("Mail error: " . $mail->ErrorInfo);
+            }
+
+            // ✅ Add in-site notification
+            $notif_stmt = $conn->prepare("
+            INSERT INTO user_notifications (user_email, notification_type, title, message, order_id, severity, created_at)
+            VALUES (?, 'order_update', ?, ?, ?, 'info', NOW())
+        ");
+            $notif_title = "Order #" . str_pad($order_id, 8, '0', STR_PAD_LEFT) . " Status Update";
+            $notif_message = strip_tags($statusMessage);
+            $notif_stmt->bind_param("sssi", $user_email, $notif_title, $notif_message, $order_id);
+            $notif_stmt->execute();
+            $notif_stmt->close();
+        }
+
+        // ✅ Continue your normal flow
+        $success_message = "Order status updated successfully and notification sent.";
         header("Location: adminOrders.php?status=" . urlencode($status_filter) . "&sale_type=" . urlencode($sale_type));
         exit();
     } else {
         $error_message = "Failed to update order status";
     }
-    
+
+    $stmt->close();
+
+
     $stmt->close();
 }
 
@@ -96,7 +178,7 @@ if ($sale_type === 'online' || $sale_type === 'all') {
               FROM orders o 
               {$where_clause} 
               ORDER BY o.order_date DESC";
-              
+
     $stmt = $conn->prepare($query);
 
     if (!empty($params)) {
@@ -105,7 +187,7 @@ if ($sale_type === 'online' || $sale_type === 'all') {
 
     $stmt->execute();
     $online_orders = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
-    
+
     $all_transactions = array_merge($all_transactions, $online_orders);
     $stmt->close();
 }
@@ -113,24 +195,24 @@ if ($sale_type === 'online' || $sale_type === 'all') {
 // Fetch WALK-IN SALES
 if ($sale_type === 'walkin' || $sale_type === 'all') {
     $walkin_where = [];
-    
+
     if (!empty($search)) {
         $walkin_where[] = "(ws.customer_name LIKE '%{$search}%' OR ws.sale_id LIKE '%{$search}%')";
     }
-    
+
     if (!empty($date_from)) {
         $walkin_where[] = "DATE(ws.sale_date) >= '{$date_from}'";
     }
-    
+
     if (!empty($date_to)) {
         $walkin_where[] = "DATE(ws.sale_date) <= '{$date_to}'";
     }
-    
+
     $walkin_where_clause = '';
     if (!empty($walkin_where)) {
         $walkin_where_clause = 'WHERE ' . implode(' AND ', $walkin_where);
     }
-    
+
     $walkin_query = "SELECT 
                         ws.sale_id as id,
                         'walkin' as transaction_type,
@@ -148,13 +230,13 @@ if ($sale_type === 'walkin' || $sale_type === 'all') {
                      FROM walkin_sales ws
                      {$walkin_where_clause}
                      ORDER BY ws.sale_date DESC";
-    
+
     $walkin_sales = $conn->query($walkin_query)->fetch_all(MYSQLI_ASSOC);
     $all_transactions = array_merge($all_transactions, $walkin_sales);
 }
 
 // Sort all transactions by date
-usort($all_transactions, function($a, $b) {
+usort($all_transactions, function ($a, $b) {
     return strtotime($b['transaction_date']) - strtotime($a['transaction_date']);
 });
 
@@ -163,6 +245,7 @@ renderAdminHeader();
 
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -176,13 +259,13 @@ renderAdminHeader();
             color: #e65100;
             border: 1px solid #ffb74d;
         }
-        
+
         .status-badge.status-cancellation_pending {
             background: #ffebee;
             color: #c62828;
             border: 1px solid #ef5350;
         }
-        
+
         .status-badge.status-refund_pending {
             background: #fff3e0;
             color: #ef6c00;
@@ -190,100 +273,101 @@ renderAdminHeader();
         }
     </style>
 </head>
+
 <body>
     <div class="admin-container">
         <?php if (isset($success_message)): ?>
             <div class="alert alert-success"><?php echo $success_message; ?></div>
         <?php endif; ?>
-        
+
         <?php if (isset($error_message)): ?>
             <div class="alert alert-error"><?php echo $error_message; ?></div>
         <?php endif; ?>
-        
+
         <!-- Sale Type Tabs -->
         <div class="sale-type-tabs">
-            <button class="tab-btn <?php echo $sale_type === 'online' ? 'active' : ''; ?>" 
-                    onclick="switchTab('online')">
+            <button class="tab-btn <?php echo $sale_type === 'online' ? 'active' : ''; ?>"
+                onclick="switchTab('online')">
                 <i class='bx bx-globe'></i> Online Orders
             </button>
-            <button class="tab-btn <?php echo $sale_type === 'walkin' ? 'active' : ''; ?>" 
-                    onclick="switchTab('walkin')">
+            <button class="tab-btn <?php echo $sale_type === 'walkin' ? 'active' : ''; ?>"
+                onclick="switchTab('walkin')">
                 <i class='bx bx-store'></i> Walk-in Sales
             </button>
-            <button class="tab-btn <?php echo $sale_type === 'all' ? 'active' : ''; ?>" 
-                    onclick="switchTab('all')">
+            <button class="tab-btn <?php echo $sale_type === 'all' ? 'active' : ''; ?>"
+                onclick="switchTab('all')">
                 <i class='bx bx-list-ul'></i> All Transactions
             </button>
         </div>
-        
+
         <div class="filters-section">
             <form method="GET">
                 <input type="hidden" name="sale_type" value="<?php echo $sale_type; ?>">
                 <div class="filters-row">
                     <div class="form-group">
                         <label for="search">Search</label>
-                        <input type="text" id="search" name="search" 
-                               placeholder="Customer name, ID..." 
-                               value="<?php echo htmlspecialchars($search); ?>">
+                        <input type="text" id="search" name="search"
+                            placeholder="Customer name, ID..."
+                            value="<?php echo htmlspecialchars($search); ?>">
                     </div>
-                    
+
                     <?php if ($sale_type === 'online' || $sale_type === 'all'): ?>
-                    <div class="form-group">
-                        <label for="status">Order Status</label>
-                        <select id="status" name="status">
-                            <option value="">All Statuses</option>
-                            <option value="pending" <?php echo $status_filter === 'pending' ? 'selected' : ''; ?>>Pending</option>
-                            <option value="confirmed" <?php echo $status_filter === 'confirmed' ? 'selected' : ''; ?>>Confirmed</option>
-                            <option value="processing" <?php echo $status_filter === 'processing' ? 'selected' : ''; ?>>Processing</option>
-                            <option value="shipped" <?php echo $status_filter === 'shipped' ? 'selected' : ''; ?>>Shipped</option>
-                            <option value="delivered" <?php echo $status_filter === 'delivered' ? 'selected' : ''; ?>>Delivered</option>
-                            <option value="cancelled" <?php echo $status_filter === 'cancelled' ? 'selected' : ''; ?>>Cancelled</option>
-                            <option value="refunded" <?php echo $status_filter === 'refunded' ? 'selected' : ''; ?>>Refunded</option>
-                            <option value="cancellation_pending" <?php echo $status_filter === 'cancellation_pending' ? 'selected' : ''; ?>>Cancellation Pending</option>
-                            <option value="refund_pending" <?php echo $status_filter === 'refund_pending' ? 'selected' : ''; ?>>Refund Pending</option>
-                        </select>
-                    </div>
-                    
-                    <div class="form-group">
-                        <label for="payment_status">Payment Status</label>
-                        <select id="payment_status" name="payment_status">
-                            <option value="">All Payments</option>
-                            <option value="pending_verification" <?php echo $payment_status_filter === 'pending_verification' ? 'selected' : ''; ?>>Pending Verification</option>
-                            <option value="verified" <?php echo $payment_status_filter === 'verified' ? 'selected' : ''; ?>>Verified</option>
-                            <option value="failed" <?php echo $payment_status_filter === 'failed' ? 'selected' : ''; ?>>Failed</option>
-                        </select>
-                    </div>
+                        <div class="form-group">
+                            <label for="status">Order Status</label>
+                            <select id="status" name="status">
+                                <option value="">All Statuses</option>
+                                <option value="pending" <?php echo $status_filter === 'pending' ? 'selected' : ''; ?>>Pending</option>
+                                <option value="confirmed" <?php echo $status_filter === 'confirmed' ? 'selected' : ''; ?>>Confirmed</option>
+                                <option value="processing" <?php echo $status_filter === 'processing' ? 'selected' : ''; ?>>Processing</option>
+                                <option value="shipped" <?php echo $status_filter === 'shipped' ? 'selected' : ''; ?>>Shipped</option>
+                                <option value="delivered" <?php echo $status_filter === 'delivered' ? 'selected' : ''; ?>>Delivered</option>
+                                <option value="cancelled" <?php echo $status_filter === 'cancelled' ? 'selected' : ''; ?>>Cancelled</option>
+                                <option value="refunded" <?php echo $status_filter === 'refunded' ? 'selected' : ''; ?>>Refunded</option>
+                                <option value="cancellation_pending" <?php echo $status_filter === 'cancellation_pending' ? 'selected' : ''; ?>>Cancellation Pending</option>
+                                <option value="refund_pending" <?php echo $status_filter === 'refund_pending' ? 'selected' : ''; ?>>Refund Pending</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="payment_status">Payment Status</label>
+                            <select id="payment_status" name="payment_status">
+                                <option value="">All Payments</option>
+                                <option value="pending_verification" <?php echo $payment_status_filter === 'pending_verification' ? 'selected' : ''; ?>>Pending Verification</option>
+                                <option value="verified" <?php echo $payment_status_filter === 'verified' ? 'selected' : ''; ?>>Verified</option>
+                                <option value="failed" <?php echo $payment_status_filter === 'failed' ? 'selected' : ''; ?>>Failed</option>
+                            </select>
+                        </div>
                     <?php endif; ?>
-                    
+
                     <div class="form-group">
                         <label for="date_from">Date From</label>
                         <input type="date" id="date_from" name="date_from" value="<?php echo $date_from; ?>">
                     </div>
-                    
+
                     <div class="form-group">
                         <label for="date_to">Date To</label>
                         <input type="date" id="date_to" name="date_to" value="<?php echo $date_to; ?>">
                     </div>
-                    
+
                     <div class="form-group">
                         <button type="submit" class="search-btn">🔍 Search</button>
                     </div>
                 </div>
             </form>
         </div>
-        
+
         <div class="orders-section">
             <div class="orders-header">
                 <h3>
-                    <?php 
+                    <?php
                     if ($sale_type === 'online') echo 'Online Orders';
                     elseif ($sale_type === 'walkin') echo 'Walk-in Sales';
                     else echo 'All Transactions';
-                    ?> 
+                    ?>
                     (<?php echo count($all_transactions); ?>)
                 </h3>
             </div>
-            
+
             <?php if (empty($all_transactions)): ?>
                 <div style="padding: 40px; text-align: center; color: #666;">
                     <h4>No transactions found</h4>
@@ -305,126 +389,126 @@ renderAdminHeader();
                     </thead>
                     <tbody>
                         <?php foreach ($all_transactions as $transaction): ?>
-                        <tr>
-                            <td>
-                                <span class="transaction-type-badge badge-<?php echo $transaction['transaction_type']; ?>">
-                                    <?php echo $transaction['transaction_type'] === 'online' ? '🌐 ONLINE' : '🏪 WALK-IN'; ?>
-                                </span>
-                            </td>
-                            <td>
-                                <strong>
-                                    <?php 
-                                    echo $transaction['transaction_type'] === 'online' 
-                                        ? '#' . str_pad($transaction['id'], 8, '0', STR_PAD_LEFT)
-                                        : 'WI-' . str_pad($transaction['id'], 6, '0', STR_PAD_LEFT);
-                                    ?>
-                                </strong>
-                            </td>
-                            <td>
-                                <strong><?php echo htmlspecialchars($transaction['customer_name']); ?></strong><br>
-                                <small><?php echo htmlspecialchars($transaction['user_email']); ?></small>
-                            </td>
-                            <td><?php echo date('M d, Y H:i', strtotime($transaction['transaction_date'])); ?></td>
-                            <td><strong>₱<?php echo number_format($transaction['total_amount'], 2); ?></strong></td>
-                            <td>
-                                <div class="payment-info">
-                                    <span class="payment-method-display">
-                                        <?php 
-                                        $payment_display = strtoupper($transaction['payment_method']);
-                                        if ($transaction['transaction_type'] === 'walkin' && $payment_display === 'COD') {
-                                            $payment_display = 'CASH';
-                                        }
-                                        echo $payment_display;
-                                        ?>
+                            <tr>
+                                <td>
+                                    <span class="transaction-type-badge badge-<?php echo $transaction['transaction_type']; ?>">
+                                        <?php echo $transaction['transaction_type'] === 'online' ? '🌐 ONLINE' : '🏪 WALK-IN'; ?>
                                     </span>
+                                </td>
+                                <td>
+                                    <strong>
+                                        <?php
+                                        echo $transaction['transaction_type'] === 'online'
+                                            ? '#' . str_pad($transaction['id'], 8, '0', STR_PAD_LEFT)
+                                            : 'WI-' . str_pad($transaction['id'], 6, '0', STR_PAD_LEFT);
+                                        ?>
+                                    </strong>
+                                </td>
+                                <td>
+                                    <strong><?php echo htmlspecialchars($transaction['customer_name']); ?></strong><br>
+                                    <small><?php echo htmlspecialchars($transaction['user_email']); ?></small>
+                                </td>
+                                <td><?php echo date('M d, Y H:i', strtotime($transaction['transaction_date'])); ?></td>
+                                <td><strong>₱<?php echo number_format($transaction['total_amount'], 2); ?></strong></td>
+                                <td>
+                                    <div class="payment-info">
+                                        <span class="payment-method-display">
+                                            <?php
+                                            $payment_display = strtoupper($transaction['payment_method']);
+                                            if ($transaction['transaction_type'] === 'walkin' && $payment_display === 'COD') {
+                                                $payment_display = 'CASH';
+                                            }
+                                            echo $payment_display;
+                                            ?>
+                                        </span>
+                                        <?php if ($transaction['transaction_type'] === 'online'): ?>
+                                            <?php
+                                            $payment_status = $transaction['payment_status'] ?? 'pending_verification';
+                                            $payment_status = strtolower(trim($payment_status));
+
+                                            switch ($payment_status) {
+                                                case 'verified':
+                                                    $status_class = 'verified';
+                                                    $status_icon = '✓ Verified';
+                                                    break;
+                                                case 'pending_verification':
+                                                case 'pending':
+                                                case '':
+                                                    $status_class = 'pending';
+                                                    $status_icon = '⏳ Pending';
+                                                    break;
+                                                case 'failed':
+                                                    $status_class = 'failed';
+                                                    $status_icon = '✗ Failed';
+                                                    break;
+                                                case 'cancelled':
+                                                    $status_class = 'cancelled';
+                                                    $status_icon = '⊘ Cancelled';
+                                                    break;
+                                                default:
+                                                    $status_class = 'pending';
+                                                    $status_icon = '⏳ ' . ucfirst($payment_status);
+                                            }
+                                            ?>
+                                            <span class="payment-status-badge payment-<?php echo $status_class; ?>">
+                                                <?php echo $status_icon; ?>
+                                            </span>
+                                        <?php else: ?>
+                                            <span class="payment-status-badge payment-verified">✓ Paid</span>
+                                        <?php endif; ?>
+                                    </div>
+                                </td>
+                                <td>
                                     <?php if ($transaction['transaction_type'] === 'online'): ?>
                                         <?php
-                                        $payment_status = $transaction['payment_status'] ?? 'pending_verification';
-                                        $payment_status = strtolower(trim($payment_status));
-                                        
-                                        switch($payment_status) {
-                                            case 'verified':
-                                                $status_class = 'verified';
-                                                $status_icon = '✓ Verified';
+                                        // Map status to display text and class
+                                        $status = $transaction['status'];
+                                        $status_display = ucfirst(str_replace('_', ' ', $status));
+                                        $status_class = 'status-' . $status;
+
+                                        // Special handling for specific statuses
+                                        switch ($status) {
+                                            case 'refunded':
+                                                $status_display = '↩️ Refunded';
                                                 break;
-                                            case 'pending_verification':
-                                            case 'pending':
-                                            case '':
-                                                $status_class = 'pending';
-                                                $status_icon = '⏳ Pending';
+                                            case 'refund_pending':
+                                                $status_display = '⏳ Refund Pending';
                                                 break;
-                                            case 'failed':
-                                                $status_class = 'failed';
-                                                $status_icon = '✗ Failed';
+                                            case 'cancellation_pending':
+                                                $status_display = '⏳ Cancellation Pending';
                                                 break;
                                             case 'cancelled':
-                                                $status_class = 'cancelled';
-                                                $status_icon = '⊘ Cancelled';
+                                                $status_display = '❌ Cancelled';
                                                 break;
-                                            default:
-                                                $status_class = 'pending';
-                                                $status_icon = '⏳ ' . ucfirst($payment_status);
                                         }
                                         ?>
-                                        <span class="payment-status-badge payment-<?php echo $status_class; ?>">
-                                            <?php echo $status_icon; ?>
+                                        <span class="status-badge <?php echo $status_class; ?>">
+                                            <?php echo $status_display; ?>
                                         </span>
                                     <?php else: ?>
-                                        <span class="payment-status-badge payment-verified">✓ Paid</span>
+                                        <span class="status-badge status-delivered">Completed</span>
                                     <?php endif; ?>
-                                </div>
-                            </td>
-                            <td>
-                                <?php if ($transaction['transaction_type'] === 'online'): ?>
-                                    <?php
-                                    // Map status to display text and class
-                                    $status = $transaction['status'];
-                                    $status_display = ucfirst(str_replace('_', ' ', $status));
-                                    $status_class = 'status-' . $status;
-                                    
-                                    // Special handling for specific statuses
-                                    switch($status) {
-                                        case 'refunded':
-                                            $status_display = '↩️ Refunded';
-                                            break;
-                                        case 'refund_pending':
-                                            $status_display = '⏳ Refund Pending';
-                                            break;
-                                        case 'cancellation_pending':
-                                            $status_display = '⏳ Cancellation Pending';
-                                            break;
-                                        case 'cancelled':
-                                            $status_display = '❌ Cancelled';
-                                            break;
-                                    }
-                                    ?>
-                                    <span class="status-badge <?php echo $status_class; ?>">
-                                        <?php echo $status_display; ?>
-                                    </span>
-                                <?php else: ?>
-                                    <span class="status-badge status-delivered">Completed</span>
-                                <?php endif; ?>
-                            </td>
-                            <td>
-                                <div class="action-buttons">
-                                    <button class="btn btn-info" onclick="viewTransaction('<?php echo $transaction['transaction_type']; ?>', <?php echo $transaction['id']; ?>)">
-                                        View
-                                    </button>
-                                    <?php if ($transaction['transaction_type'] === 'online' && !in_array($transaction['status'], ['refunded', 'cancelled'])): ?>
-                                        <button class="btn btn-primary" onclick="updateOrder(<?php echo $transaction['id']; ?>)">
-                                            Update
+                                </td>
+                                <td>
+                                    <div class="action-buttons">
+                                        <button class="btn btn-info" onclick="viewTransaction('<?php echo $transaction['transaction_type']; ?>', <?php echo $transaction['id']; ?>)">
+                                            View
                                         </button>
-                                    <?php endif; ?>
-                                </div>
-                            </td>
-                        </tr>
+                                        <?php if ($transaction['transaction_type'] === 'online' && !in_array($transaction['status'], ['refunded', 'cancelled'])): ?>
+                                            <button class="btn btn-primary" onclick="updateOrder(<?php echo $transaction['id']; ?>)">
+                                                Update
+                                            </button>
+                                        <?php endif; ?>
+                                    </div>
+                                </td>
+                            </tr>
                         <?php endforeach; ?>
                     </tbody>
                 </table>
             <?php endif; ?>
         </div>
     </div>
-    
+
     <div id="orderModal" class="modal">
         <div class="modal-content">
             <div class="modal-header">
@@ -434,10 +518,10 @@ renderAdminHeader();
             <div id="modalBody"></div>
         </div>
     </div>
-    
+
     <script>
         const allTransactions = <?php echo json_encode($all_transactions); ?>;
-        
+
         function switchTab(type) {
             const urlParams = new URLSearchParams(window.location.search);
             urlParams.set('sale_type', type);
@@ -447,7 +531,7 @@ renderAdminHeader();
             }
             window.location.href = '?' + urlParams.toString();
         }
-        
+
         function viewTransaction(type, id) {
             if (type === 'online') {
                 viewOrder(id);
@@ -455,25 +539,25 @@ renderAdminHeader();
                 viewWalkInSale(id);
             }
         }
-        
+
         async function viewWalkInSale(saleId) {
             try {
                 const response = await fetch(`get_walkin_sale_details.php?sale_id=${saleId}`);
                 const data = await response.json();
-                
+
                 if (data.success) {
                     const sale = data.sale;
                     const items = data.items;
-                    
+
                     let paymentMethodDisplay = sale.payment_method.toUpperCase();
                     if (paymentMethodDisplay === 'COD') {
                         paymentMethodDisplay = 'CASH';
                     }
-                    
+
                     document.getElementById('modalTitle').textContent = `Walk-in Sale WI-${String(sale.sale_id).padStart(6, '0')}`;
-                    
+
                     let itemsHtml = '<table style="width: 100%; border-collapse: collapse; margin: 20px 0;"><thead><tr style="background: #f8f9fa;"><th style="padding: 10px; text-align: left;">Product</th><th style="padding: 10px;">Qty</th><th style="padding: 10px;">Price</th><th style="padding: 10px;">Subtotal</th></tr></thead><tbody>';
-                    
+
                     items.forEach(item => {
                         itemsHtml += `
                             <tr style="border-bottom: 1px solid #ddd;">
@@ -484,9 +568,9 @@ renderAdminHeader();
                             </tr>
                         `;
                     });
-                    
+
                     itemsHtml += '</tbody></table>';
-                    
+
                     document.getElementById('modalBody').innerHTML = `
                         <div class="order-details">
                             <div class="detail-group">
@@ -524,7 +608,7 @@ renderAdminHeader();
                         </div>
                         ` : ''}
                     `;
-                    
+
                     document.getElementById('orderModal').style.display = 'block';
                 } else {
                     alert('Error loading sale details');
@@ -533,20 +617,20 @@ renderAdminHeader();
                 alert('Error: ' + error.message);
             }
         }
-        
+
         async function viewOrder(orderId) {
             try {
                 const response = await fetch(`get_order_details.php?order_id=${orderId}`);
                 const data = await response.json();
-                
+
                 if (data.success) {
                     const order = data.order;
                     const items = data.items;
-                    
+
                     document.getElementById('modalTitle').textContent = `Order #${String(order.order_id).padStart(8, '0')} Details`;
-                    
+
                     let itemsHtml = '<table style="width: 100%; border-collapse: collapse; margin: 20px 0;"><thead><tr style="background: #f8f9fa;"><th style="padding: 10px; text-align: left;">Product</th><th style="padding: 10px;">Qty</th><th style="padding: 10px;">Price</th><th style="padding: 10px;">Subtotal</th></tr></thead><tbody>';
-                    
+
                     items.forEach(item => {
                         itemsHtml += `
                             <tr style="border-bottom: 1px solid #ddd;">
@@ -557,12 +641,12 @@ renderAdminHeader();
                             </tr>
                         `;
                     });
-                    
+
                     itemsHtml += '</tbody></table>';
-                    
+
                     let paymentStatusBadge = '';
                     const paymentStatus = order.payment_status || 'pending_verification';
-                    
+
                     if (paymentStatus === 'verified') {
                         paymentStatusBadge = '<span class="payment-status-badge payment-verified">✓ VERIFIED</span>';
                     } else if (paymentStatus === 'pending_verification') {
@@ -572,12 +656,12 @@ renderAdminHeader();
                     } else if (paymentStatus === 'cancelled') {
                         paymentStatusBadge = '<span class="payment-status-badge payment-cancelled">⊘ CANCELLED</span>';
                     }
-                    
+
                     // Status badge for order status
                     let orderStatusBadge = '';
                     const orderStatus = order.status;
-                    
-                    switch(orderStatus) {
+
+                    switch (orderStatus) {
                         case 'refunded':
                             orderStatusBadge = '<span class="status-badge status-refunded">↩️ REFUNDED</span>';
                             break;
@@ -593,7 +677,7 @@ renderAdminHeader();
                         default:
                             orderStatusBadge = `<span class="status-badge status-${orderStatus}">${orderStatus.toUpperCase()}</span>`;
                     }
-                    
+
                     let trackingDisplay = '';
                     if (order.status === 'shipped' || order.status === 'delivered') {
                         if (order.tracking_number) {
@@ -621,7 +705,7 @@ renderAdminHeader();
                             `;
                         }
                     }
-                    
+
                     document.getElementById('modalBody').innerHTML = `
                         <div class="order-details">
                             <div class="detail-group">
@@ -684,7 +768,7 @@ renderAdminHeader();
                         </div>
                         ` : ''}
                     `;
-                    
+
                     document.getElementById('orderModal').style.display = 'block';
                 } else {
                     alert('Error loading order details');
@@ -693,27 +777,27 @@ renderAdminHeader();
                 alert('Error: ' + error.message);
             }
         }
-        
+
         function updateOrder(orderId) {
             fetch(`get_order_details.php?order_id=${orderId}`)
                 .then(response => response.json())
                 .then(data => {
                     if (data.success) {
                         const order = data.order;
-                        
+
                         // Check if order is refunded or cancelled
                         if (order.status === 'refunded' || order.status === 'cancelled') {
                             alert('This order has been ' + order.status + ' and cannot be updated.');
                             return;
                         }
-                        
+
                         document.getElementById('modalTitle').textContent = `Update Order #${String(order.order_id).padStart(8, '0')}`;
-                        
+
                         const showTrackingHelp = order.status === 'processing' || order.status === 'shipped' || order.status === 'delivered';
-                        
+
                         let paymentStatusDisplay = '';
                         const paymentStatus = order.payment_status || 'pending_verification';
-                        
+
                         if (paymentStatus === 'verified') {
                             paymentStatusDisplay = '<span class="payment-status-badge payment-verified">✓ VERIFIED</span>';
                         } else if (paymentStatus === 'pending_verification') {
@@ -721,9 +805,9 @@ renderAdminHeader();
                         } else if (paymentStatus === 'failed') {
                             paymentStatusDisplay = '<span class="payment-status-badge payment-failed">✗ FAILED</span>';
                         }
-                        
+
                         let currentStatusBadge = '';
-                        switch(order.status) {
+                        switch (order.status) {
                             case 'refund_pending':
                                 currentStatusBadge = '<span class="status-badge status-refund_pending">⏳ REFUND PENDING</span>';
                                 break;
@@ -733,7 +817,7 @@ renderAdminHeader();
                             default:
                                 currentStatusBadge = `<span class="status-badge status-${order.status}">${order.status.toUpperCase()}</span>`;
                         }
-                        
+
                         document.getElementById('modalBody').innerHTML = `
                             <div class="order-details">
                                 <div class="detail-group">
@@ -804,7 +888,7 @@ renderAdminHeader();
                                 </div>
                             </div>
                         `;
-                        
+
                         document.getElementById('orderModal').style.display = 'block';
                     } else {
                         alert('Error loading order details');
@@ -818,7 +902,7 @@ renderAdminHeader();
         function toggleTrackingField(status) {
             const trackingContainer = document.getElementById('trackingFieldContainer');
             const trackingInput = document.getElementById('tracking_number');
-            
+
             if (status === 'shipped' || status === 'delivered') {
                 trackingContainer.style.display = 'block';
                 trackingInput.required = true;
@@ -827,11 +911,11 @@ renderAdminHeader();
                 trackingInput.required = false;
             }
         }
-        
+
         function closeModal() {
             document.getElementById('orderModal').style.display = 'none';
         }
-        
+
         window.onclick = function(event) {
             const modal = document.getElementById('orderModal');
             if (event.target === modal) {
@@ -840,5 +924,6 @@ renderAdminHeader();
         }
     </script>
 </body>
+
 </html>
 <?php $conn->close(); ?>

@@ -19,7 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($result->num_rows > 0) {
         $token = bin2hex(random_bytes(32));
-        $expiry = date("Y-m-d H:i:s", strtotime('+1 hour'));
+        $expiry = date("Y-m-d H:i:s", strtotime('+5 minutes'));
 
         // Store the token in DB
         $update = $conn->prepare("UPDATE users SET reset_token = ?, token_expiry = ? WHERE email = ?");
@@ -33,7 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $message = "❌ Unable to generate reset link. Please try again.";
         } else {
             // Send reset link via PHPMailer
-            $resetLink = "http://localhost/e-commerce_project/reset_password.php?token=" . urlencode($token);
+            $resetLink = "http://localhost/Lalal&Co.UserSystem/reset_password.php?token=" . urlencode($token);
             $mail = new PHPMailer(true);
 
             try {
@@ -53,7 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <h3>Password Reset Request</h3>
                     <p>Hello,</p>
                     <p>We received a request to reset your password for your Lalal & Co. account.</p>
-                    <p>Click the link below to set a new password (this link will expire in 1 hour):</p>
+                    <p>Click the link below to set a new password (this link will expire in 5 minutes):</p>
                     <p><a href='$resetLink'>$resetLink</a></p>
                     <p>If you did not request this, you can safely ignore this email.</p>
                     <br><p>– Lalal & Co. Support</p>
@@ -75,23 +75,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <link rel="icon" href="images/loginLogo.png" type="image/x-icon">
     <title>Forgot Password - Lalal & Co.</title>
-    <link rel="stylesheet" href="logins.css">
+    <link rel="stylesheet" href="forgot_password.css">
 </head>
 <body>
-    <div class="login-container">
-        <div class="form-box active">
-            <form action="" method="POST">
-                <h2>Forgot Password</h2>
-                <p>Enter your email address and we'll send you a reset link.</p>
-                <input type="email" name="email" placeholder="Enter your email" required><br>
-                <input type="submit" value="Send Reset Link"><br>
-                <div class="social-icons">
-                    <a href="user_login.php" class="toggle-login">Back to Login</a>
-                </div>
-            </form>
-            <?php if (!empty($message)) echo "<p style='text-align:center;margin-top:15px;'>" . htmlspecialchars($message) . "</p>"; ?>
-        </div>
+    <div class="forgot-container">
+        <form action="" method="POST">
+            <h2>Forgot Password</h2>
+            <p>Enter your email address and we'll send you a reset link.</p>
+            <input type="email" name="email" placeholder="Enter your email" required>
+            <input type="submit" value="Send Reset Link">
+            <div class="social-icons">
+                <a href="user_login.php">Back to Login</a>
+            </div>
+        </form>
+
+        <?php if (!empty($message)) : ?>
+            <p class="message <?= strpos($message, '✅') !== false ? 'success' : 'error'; ?>">
+                <?= htmlspecialchars($message) ?>
+            </p>
+        <?php endif; ?>
     </div>
+
+    <footer>
+        <p>&copy; 2025 Lalal & Co. All rights reserved.</p>
+    </footer>
 </body>
-</html>
+
+</html> 

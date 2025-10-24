@@ -1,6 +1,10 @@
 <?php session_start(); ?>
 <?php include 'admin_header.php'; ?>
 <?php
+require_once 'vendor/autoload.php';
+
+use PHPMailer\PHPMailer\PHPMailer;
+use PHPMailer\PHPMailer\Exception;
 
 $message = '';
 $error = '';
@@ -97,10 +101,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['verify_payment'])) {
     $action = $_POST['action']; // 'verify' or 'reject'
     $admin_notes = $_POST['admin_notes'] ?? '';
     $order_id = intval($_POST['order_id']);
-    
+
     try {
         $conn->begin_transaction();
-        
+
         if ($action === 'verify') {
             // Get order items for stock deduction
             $items_stmt = $conn->prepare("SELECT product_id, quantity, product_name FROM order_items WHERE order_id = ?");
@@ -109,7 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['verify_payment'])) {
             $items_result = $items_stmt->get_result();
             $order_items = $items_result->fetch_all(MYSQLI_ASSOC);
             $items_stmt->close();
-            
+
             // Check DISPLAY stock availability
             $stock_errors = [];
             foreach ($order_items as $item) {
@@ -117,7 +121,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['verify_payment'])) {
                 $check_stmt->bind_param("i", $item['product_id']);
                 $check_stmt->execute();
                 $stock_result = $check_stmt->get_result();
-                
+
                 if ($stock_row = $stock_result->fetch_assoc()) {
                     if ($stock_row['display_quantity'] < $item['quantity']) {
                         $stock_errors[] = "Product '{$item['product_name']}' only has {$stock_row['display_quantity']} available in display, but order requires {$item['quantity']}";
@@ -127,19 +131,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['verify_payment'])) {
                 }
                 $check_stmt->close();
             }
-            
+
             if (!empty($stock_errors)) {
                 throw new Exception("Cannot verify payment - Stock issues: " . implode("; ", $stock_errors));
             }
-            
+
             // Deduct from DISPLAY ONLY when payment is verified
             $stock_update_stmt = $conn->prepare("UPDATE product_tbl SET display_quantity = display_quantity - ? WHERE product_id = ?");
             $transaction_stmt = $conn->prepare("INSERT INTO inventory_transactions (product_id, transaction_type, quantity, inventory_before, inventory_after, display_before, display_after, notes) VALUES (?, 'customer_purchase', ?, ?, ?, ?, ?, ?)");
-            
+
             foreach ($order_items as $item) {
                 $product_id = $item['product_id'];
                 $quantity = $item['quantity'];
-                
+
                 // Get current inventory levels
                 $log_stmt = $conn->prepare("SELECT inventory_quantity, display_quantity FROM product_tbl WHERE product_id = ?");
                 $log_stmt->bind_param("i", $product_id);
@@ -147,18 +151,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['verify_payment'])) {
                 $log_result = $log_stmt->get_result();
                 $log_data = $log_result->fetch_assoc();
                 $log_stmt->close();
-                
+
                 $inv_before = $log_data['inventory_quantity'];
                 $inv_after = $inv_before; // Warehouse unchanged at verification
                 $display_before = $log_data['display_quantity'];
                 $display_after = $display_before - $quantity;
-                
+
                 // Update DISPLAY stock only
                 $stock_update_stmt->bind_param("ii", $quantity, $product_id);
                 if (!$stock_update_stmt->execute()) {
                     throw new Exception("Failed to update display stock for product ID: {$product_id}");
                 }
-                
+
                 // Log transaction
                 $notes = "Payment verified - Order #{$order_id} - Display stock deducted. Warehouse will be deducted when shipped.";
                 $negative_qty = -$quantity;
@@ -167,10 +171,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['verify_payment'])) {
                     throw new Exception("Failed to log transaction for product ID: {$product_id}");
                 }
             }
-            
+
             $stock_update_stmt->close();
             $transaction_stmt->close();
-            
+
             // Get user email to clear their cart
             $user_stmt = $conn->prepare("SELECT user_email FROM orders WHERE order_id = ?");
             $user_stmt->bind_param("i", $order_id);
@@ -179,7 +183,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['verify_payment'])) {
             $user_data = $user_result->fetch_assoc();
             $user_email = $user_data['user_email'];
             $user_stmt->close();
-            
+
             // Remove purchased items from user's cart
             if ($user_email) {
                 foreach ($order_items as $item) {
@@ -189,7 +193,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['verify_payment'])) {
                     $cart_delete->close();
                 }
             }
-            
+
             // Update payment verification status
             $verify_stmt = $conn->prepare("
                 UPDATE payment_verifications 
@@ -202,7 +206,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['verify_payment'])) {
             $verify_stmt->bind_param("ssi", $_SESSION['admin_email'], $admin_notes, $verification_id);
             $verify_stmt->execute();
             $verify_stmt->close();
-            
+
             // Update order payment status
             $order_stmt = $conn->prepare("
                 UPDATE orders 
@@ -214,9 +218,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['verify_payment'])) {
             $order_stmt->bind_param("i", $order_id);
             $order_stmt->execute();
             $order_stmt->close();
-            
+
             $message = "✅ Payment verified! Display stock deducted. Order status: 'Confirmed'. Warehouse stock will be deducted when order is marked as 'Shipped'.";
-            
         } else if ($action === 'reject') {
             // Update payment verification status
             $reject_stmt = $conn->prepare("
@@ -230,7 +233,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['verify_payment'])) {
             $reject_stmt->bind_param("ssi", $_SESSION['admin_email'], $admin_notes, $verification_id);
             $reject_stmt->execute();
             $reject_stmt->close();
-            
+
             // Update order payment status to failed
             $order_stmt = $conn->prepare("
                 UPDATE orders 
@@ -241,15 +244,91 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['verify_payment'])) {
             $order_stmt->bind_param("i", $order_id);
             $order_stmt->execute();
             $order_stmt->close();
-            
+
             $message = "Payment rejected. Order has been cancelled. Admin notes saved.";
         }
-        
+
         $conn->commit();
-        
     } catch (Exception $e) {
         $conn->rollback();
         $error = "Error: " . htmlspecialchars($e->getMessage());
+    }
+
+    if ($action === 'verify') {
+        // ✅ Verify process
+        // (deduct display stock, clear cart, update order + verification)
+        $message = "✅ Payment verified! Display stock deducted. Order status: 'Confirmed'. Warehouse stock will be deducted when order is marked as 'Shipped'.";
+    } else if ($action === 'reject') {
+        // ❌ Reject process
+        // (mark failed, cancel order)
+        $message = "Payment rejected. Order has been cancelled. Admin notes saved.";
+    }
+
+    $conn->commit(); // ✅ Commit FIRST before email sending
+
+    // ----------------------------------------------------
+    // ✅ STEP 2: Send Email + Create Notification (outside try/catch)
+    // ----------------------------------------------------
+
+
+    $mail = new PHPMailer(true);
+
+    try {
+        $mail->isSMTP();
+        $mail->Host       = 'smtp.gmail.com';
+        $mail->SMTPAuth   = true;
+        $mail->Username   = 'lalaandc2025@gmail.com'; // your Gmail
+        $mail->Password   = 'ujom buqb vbxx jacx';    // Gmail App Password
+        $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+        $mail->Port       = 587;
+
+        $mail->setFrom('lalaandc2025@gmail.com', 'Lalal & Co');
+        $mail->addAddress($user_email);
+        $mail->isHTML(true);
+
+        if ($action === 'verify') {
+            $mail->Subject = "✅ Payment Verified - Order #{$order_id}";
+            $mail->Body = "
+            Hi {$user_data['user_email']},<br><br>
+            Your payment for Order #{$order_id} has been <b>verified</b> successfully.<br>
+            Your order is now being processed and marked as <b>Confirmed</b>.<br><br>
+            Thank you for shopping with Lalal & Co!
+        ";
+
+            $notif_stmt = $conn->prepare("
+            INSERT INTO user_notifications 
+            (user_email, notification_type, title, message, order_id, severity, created_at)
+            VALUES (?, 'payment_verified', 'Payment Verified', ?, ?, 'success', NOW())
+        ");
+            $notif_msg = "Your payment for Order #{$order_id} has been verified successfully.";
+            $notif_stmt->bind_param("ssi", $user_email, $notif_msg, $order_id);
+            $notif_stmt->execute();
+            $notif_stmt->close();
+        } elseif ($action === 'reject') {
+            $mail->Subject = "❌ Payment Rejected - Order #{$order_id}";
+            $mail->Body = "
+            Hi {$user_data['user_email']},<br><br>
+            Unfortunately, your payment for Order #{$order_id} was <b>rejected</b> after verification.<br>
+            Notes from admin: {$admin_notes}<br><br>
+            Please contact support for assistance.<br><br>
+            <b>Thank you, Carmona Gadget Hub</b>
+        ";
+
+            $notif_stmt = $conn->prepare("
+            INSERT INTO user_notifications 
+            (user_email, notification_type, title, message, order_id, severity, created_at)
+            VALUES (?, 'payment_failed', 'Payment Rejected', ?, ?, 'danger', NOW())
+        ");
+            $notif_msg = "Your payment for Order #{$order_id} was rejected. Please contact support.";
+            $notif_stmt->bind_param("ssi", $user_email, $notif_msg, $order_id);
+            $notif_stmt->execute();
+            $notif_stmt->close();
+        }
+
+        $mail->send();
+    } catch (Exception $e) {
+        // Log but do not rollback
+        error_log("Email Error (Payment Verification): " . $mail->ErrorInfo);
     }
 }
 
@@ -260,6 +339,7 @@ renderAdminHeader()
 
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -268,6 +348,7 @@ renderAdminHeader()
     <link rel="stylesheet" href="adminPaymentVerification.css">
     <title>Payment Verification - Admin Panel</title>
 </head>
+
 <body>
     <div class="verification-container">
         <?php if ($message): ?>
@@ -275,48 +356,48 @@ renderAdminHeader()
                 <i class='bx bx-check-circle'></i> <?php echo htmlspecialchars($message); ?>
             </div>
         <?php endif; ?>
-        
+
         <?php if ($error): ?>
             <div class="alert alert-error">
                 <i class='bx bx-error-circle'></i> <?php echo htmlspecialchars($error); ?>
             </div>
         <?php endif; ?>
-        
+
         <div class="tab-buttons">
-            <button class="tab-btn <?php echo $current_tab === 'payments' ? 'active' : ''; ?>" 
-                    onclick="switchTab('payments')">
+            <button class="tab-btn <?php echo $current_tab === 'payments' ? 'active' : ''; ?>"
+                onclick="switchTab('payments')">
                 <i class='bx bx-wallet-alt'></i> Payment Verifications
                 <?php if ($pending_count > 0): ?>
                     <span class="pending-count"><?php echo $pending_count; ?></span>
                 <?php endif; ?>
             </button>
-            
-            <button class="tab-btn <?php echo $current_tab === 'cancellations' ? 'active' : ''; ?>" 
-                    onclick="switchTab('cancellations')">
+
+            <button class="tab-btn <?php echo $current_tab === 'cancellations' ? 'active' : ''; ?>"
+                onclick="switchTab('cancellations')">
                 <i class='bx bx-x-circle'></i> Cancellation Requests
                 <?php if (count($cancellations) > 0): ?>
                     <span class="pending-count"><?php echo count($cancellations); ?></span>
                 <?php endif; ?>
             </button>
-            
-            <button class="tab-btn <?php echo $current_tab === 'refunds' ? 'active' : ''; ?>" 
-                    onclick="switchTab('refunds')">
+
+            <button class="tab-btn <?php echo $current_tab === 'refunds' ? 'active' : ''; ?>"
+                onclick="switchTab('refunds')">
                 <i class='bx bx-undo'></i> Refund Requests
                 <?php if (count($refunds) > 0): ?>
                     <span class="pending-count"><?php echo count($refunds); ?></span>
                 <?php endif; ?>
             </button>
-            
-            <button class="tab-btn <?php echo $current_tab === 'history' ? 'active' : ''; ?>" 
-                    onclick="switchTab('history')">
+
+            <button class="tab-btn <?php echo $current_tab === 'history' ? 'active' : ''; ?>"
+                onclick="switchTab('history')">
                 <i class='bx bx-history'></i> Payment History
             </button>
         </div>
-        
+
         <!-- Pending Payment Verifications Tab -->
         <div id="payments-tab" class="tab-content <?php echo $current_tab === 'payments' ? 'active' : ''; ?>">
             <h2 style="margin-bottom: 20px;">Pending Payment Verifications</h2>
-            
+
             <?php if (empty($pending_verifications)): ?>
                 <div style="text-align: center; padding: 60px 20px; background: white; border-radius: 10px;">
                     <i class='bx bx-check-circle' style="font-size: 64px; color: #4CAF50;"></i>
@@ -330,53 +411,53 @@ renderAdminHeader()
                             <div>
                                 <h3>Order #<?php echo str_pad($verification['order_id'], 8, '0', STR_PAD_LEFT); ?></h3>
                                 <p style="margin: 8px 0 0 0; color: #666; font-size: 13px;">
-                                    Customer: <?php echo htmlspecialchars($verification['full_name']); ?> 
+                                    Customer: <?php echo htmlspecialchars($verification['full_name']); ?>
                                     (<?php echo htmlspecialchars($verification['user_email']); ?>)
                                 </p>
                             </div>
                             <span class="status-badge status-pending">⏳ Pending</span>
                         </div>
-                        
+
                         <div class="verification-body">
                             <div class="verification-details">
                                 <div class="detail-item">
                                     <div class="detail-label">Order Date</div>
                                     <div class="detail-value"><?php echo date('M d, Y - h:i A', strtotime($verification['order_date'])); ?></div>
                                 </div>
-                                
+
                                 <div class="detail-item">
                                     <div class="detail-label">Order Amount</div>
                                     <div class="detail-value" style="color: #4CAF50; font-weight: 600;">₱<?php echo number_format($verification['total_amount'], 2); ?></div>
                                 </div>
-                                
+
                                 <div class="detail-item">
                                     <div class="detail-label">GCash Transaction ID</div>
                                     <div class="detail-value" style="font-family: monospace; background: #f5f5f5; padding: 6px; border-radius: 4px;">
                                         <?php echo htmlspecialchars($verification['gcash_transaction_id']); ?>
                                     </div>
                                 </div>
-                                
+
                                 <div class="detail-item">
                                     <div class="detail-label">Submitted On</div>
                                     <div class="detail-value"><?php echo date('M d, Y - h:i A', strtotime($verification['submitted_at'])); ?></div>
                                 </div>
                             </div>
-                            
+
                             <div class="screenshot-section">
                                 <div class="detail-label">Payment Screenshot</div>
                                 <img src="<?php echo htmlspecialchars($verification['screenshot_path']); ?>" alt="Payment Screenshot">
                             </div>
-                            
+
                             <form method="POST">
                                 <input type="hidden" name="verification_id" value="<?php echo $verification['verification_id']; ?>">
                                 <input type="hidden" name="order_id" value="<?php echo $verification['order_id']; ?>">
                                 <input type="hidden" name="verify_payment" value="1">
-                                
+
                                 <div class="detail-item">
                                     <div class="detail-label">Admin Notes (Optional)</div>
                                     <textarea name="admin_notes" class="admin-notes-field" rows="3" placeholder="Add any verification notes..."></textarea>
                                 </div>
-                                
+
                                 <div class="verification-actions">
                                     <button type="submit" name="action" value="verify" class="btn-verify">
                                         <i class='bx bx-check'></i> Verify Payment & Deduct Display Stock
@@ -395,7 +476,7 @@ renderAdminHeader()
         <!-- Cancellation Requests Tab -->
         <div id="cancellations-tab" class="tab-content <?php echo $current_tab === 'cancellations' ? 'active' : ''; ?>">
             <h2 style="margin-bottom: 20px;">Pending Cancellation Requests</h2>
-            
+
             <?php if (empty($cancellations)): ?>
                 <div style="text-align: center; padding: 60px 20px; background: white; border-radius: 10px;">
                     <i class='bx bx-check-circle' style="font-size: 64px; color: #4CAF50;"></i>
@@ -414,60 +495,60 @@ renderAdminHeader()
                                 <span class="status-badge status-pending">Pending Review</span>
                             </div>
                         </div>
-                        
+
                         <div class="verification-body">
                             <div class="verification-details">
                                 <div class="detail-item">
                                     <div class="detail-label">Customer Name</div>
                                     <div class="detail-value"><?php echo htmlspecialchars($cancellation['full_name']); ?></div>
                                 </div>
-                                
+
                                 <div class="detail-item">
                                     <div class="detail-label">Email</div>
                                     <div class="detail-value"><?php echo htmlspecialchars($cancellation['user_email']); ?></div>
                                 </div>
-                                
+
                                 <div class="detail-item">
                                     <div class="detail-label">Phone</div>
                                     <div class="detail-value"><?php echo htmlspecialchars($cancellation['phone'] ?? 'N/A'); ?></div>
                                 </div>
-                                
+
                                 <div class="detail-item">
                                     <div class="detail-label">Order Date</div>
                                     <div class="detail-value"><?php echo date('M d, Y', strtotime($cancellation['order_date'])); ?></div>
                                 </div>
-                                
+
                                 <div class="detail-item">
                                     <div class="detail-label">Total Amount</div>
                                     <div class="detail-value" style="color: #ff9800; font-weight: bold;">₱<?php echo number_format($cancellation['total_amount'], 2); ?></div>
                                 </div>
-                                
+
                                 <div class="detail-item">
                                     <div class="detail-label">Payment Method</div>
                                     <div class="detail-value"><?php echo strtoupper($cancellation['payment_method']); ?></div>
                                 </div>
-                                
+
                                 <div class="detail-item">
                                     <div class="detail-label">Request Date</div>
                                     <div class="detail-value"><?php echo date('M d, Y - h:i A', strtotime($cancellation['created_at'])); ?></div>
                                 </div>
                             </div>
-                            
+
                             <!-- Cancellation Reason -->
                             <div style="background: #fff3cd; padding: 15px; border-radius: 8px; border-left: 4px solid #ff9800; margin: 20px 0;">
                                 <h4 style="margin: 0 0 10px 0; color: #856404;">Cancellation Reason:</h4>
                                 <p style="margin: 0; color: #856404;"><?php echo htmlspecialchars($cancellation['reason']); ?></p>
                             </div>
-                            
+
                             <!-- Admin Notes Field -->
                             <div style="margin-top: 20px;">
                                 <label style="display: block; margin-bottom: 8px; font-weight: 600;">Admin Notes (Optional):</label>
-                                <textarea id="cancel_notes_<?php echo $cancellation['cancellation_id']; ?>" 
-                                        class="admin-notes-field" 
-                                        placeholder="Add notes about this cancellation request..."
-                                        rows="3"></textarea>
+                                <textarea id="cancel_notes_<?php echo $cancellation['cancellation_id']; ?>"
+                                    class="admin-notes-field"
+                                    placeholder="Add notes about this cancellation request..."
+                                    rows="3"></textarea>
                             </div>
-                            
+
                             <!-- Action Buttons -->
                             <div class="verification-actions">
                                 <button class="btn-verify" onclick="processCancellation(<?php echo $cancellation['cancellation_id']; ?>, 'approve')">
@@ -477,9 +558,9 @@ renderAdminHeader()
                                     <i class='bx bx-x-circle'></i> Reject Cancellation
                                 </button>
                             </div>
-                            
+
                             <div class="info-note" style="margin-top: 15px;">
-                                <strong>⚠️ Note:</strong> Approving this cancellation will mark the order as cancelled. 
+                                <strong>⚠️ Note:</strong> Approving this cancellation will mark the order as cancelled.
                                 If payment was already verified, contact the customer to process the refund.
                             </div>
                         </div>
@@ -491,7 +572,7 @@ renderAdminHeader()
         <!-- Refund Requests Tab -->
         <div id="refunds-tab" class="tab-content <?php echo $current_tab === 'refunds' ? 'active' : ''; ?>">
             <h2 style="margin-bottom: 20px;">Pending Refund Requests</h2>
-            
+
             <?php if (empty($refunds)): ?>
                 <div style="text-align: center; padding: 60px 20px; background: white; border-radius: 10px;">
                     <i class='bx bx-check-circle' style="font-size: 64px; color: #4CAF50;"></i>
@@ -510,46 +591,46 @@ renderAdminHeader()
                                 <span class="status-badge status-pending">Pending Review</span>
                             </div>
                         </div>
-                        
+
                         <div class="verification-body">
                             <div class="verification-details">
                                 <div class="detail-item">
                                     <div class="detail-label">Customer Name</div>
                                     <div class="detail-value"><?php echo htmlspecialchars($refund['full_name']); ?></div>
                                 </div>
-                                
+
                                 <div class="detail-item">
                                     <div class="detail-label">Email</div>
                                     <div class="detail-value"><?php echo htmlspecialchars($refund['user_email']); ?></div>
                                 </div>
-                                
+
                                 <div class="detail-item">
                                     <div class="detail-label">Phone</div>
                                     <div class="detail-value"><?php echo htmlspecialchars($refund['phone'] ?? 'N/A'); ?></div>
                                 </div>
-                                
+
                                 <div class="detail-item">
                                     <div class="detail-label">Order Date</div>
                                     <div class="detail-value"><?php echo date('M d, Y', strtotime($refund['order_date'])); ?></div>
                                 </div>
-                                
+
                                 <div class="detail-item">
                                     <div class="detail-label">Total Amount</div>
                                     <div class="detail-value" style="color: #f44336; font-weight: bold;">₱<?php echo number_format($refund['total_amount'], 2); ?></div>
                                 </div>
-                                
+
                                 <div class="detail-item">
                                     <div class="detail-label">Request Date</div>
                                     <div class="detail-value"><?php echo date('M d, Y - h:i A', strtotime($refund['created_at'])); ?></div>
                                 </div>
                             </div>
-                            
+
                             <!-- Refund Reason -->
                             <div style="background: #fff3cd; padding: 15px; border-radius: 8px; border-left: 4px solid #ffc107; margin: 20px 0;">
                                 <h4 style="margin: 0 0 10px 0; color: #856404;">Refund Reason:</h4>
                                 <p style="margin: 0; color: #856404; white-space: pre-wrap;"><?php echo htmlspecialchars($refund['reason_description']); ?></p>
                             </div>
-                            
+
                             <!-- Video Evidence -->
                             <div class="screenshot-section">
                                 <h4 style="margin: 0 0 15px 0;">📹 Video Evidence:</h4>
@@ -565,16 +646,16 @@ renderAdminHeader()
                                     </a>
                                 </p>
                             </div>
-                            
+
                             <!-- Admin Notes Field -->
                             <div style="margin-top: 20px;">
                                 <label style="display: block; margin-bottom: 8px; font-weight: 600;">Admin Notes (Optional):</label>
-                                <textarea id="refund_notes_<?php echo $refund['refund_id']; ?>" 
-                                        class="admin-notes-field" 
-                                        placeholder="Add notes about this refund request..."
-                                        rows="3"></textarea>
+                                <textarea id="refund_notes_<?php echo $refund['refund_id']; ?>"
+                                    class="admin-notes-field"
+                                    placeholder="Add notes about this refund request..."
+                                    rows="3"></textarea>
                             </div>
-                            
+
                             <!-- Action Buttons -->
                             <div class="verification-actions">
                                 <button class="btn-verify" onclick="processRefund(<?php echo $refund['refund_id']; ?>, 'approve')">
@@ -584,9 +665,9 @@ renderAdminHeader()
                                     <i class='bx bx-x-circle'></i> Reject Refund
                                 </button>
                             </div>
-                            
+
                             <div class="info-note" style="margin-top: 15px;">
-                                <strong>⚠️ Note:</strong> Approving this refund will automatically restore the product quantities to inventory storage. 
+                                <strong>⚠️ Note:</strong> Approving this refund will automatically restore the product quantities to inventory storage.
                                 Contact the customer to process the refund payment.
                             </div>
                         </div>
@@ -601,7 +682,7 @@ renderAdminHeader()
                 <div class="verification-header">
                     <h3>Recent Verification History</h3>
                 </div>
-                
+
                 <?php if (empty($verification_history)): ?>
                     <div class="verification-body" style="text-align: center; padding: 40px 20px;">
                         <p style="color: #666;">No verification history yet.</p>
@@ -654,75 +735,75 @@ renderAdminHeader()
         function processCancellation(cancellationId, action) {
             const notesField = document.getElementById('cancel_notes_' + cancellationId);
             const notes = notesField ? notesField.value : '';
-            
+
             const actionText = action === 'approve' ? 'approve' : 'reject';
-            const confirmMessage = action === 'approve' 
-                ? 'Are you sure you want to APPROVE this cancellation?\n\nThis will mark the order as cancelled. If payment was verified, you will need to refund the customer.'
-                : 'Are you sure you want to REJECT this cancellation request?';
-            
+            const confirmMessage = action === 'approve' ?
+                'Are you sure you want to APPROVE this cancellation?\n\nThis will mark the order as cancelled. If payment was verified, you will need to refund the customer.' :
+                'Are you sure you want to REJECT this cancellation request?';
+
             if (!confirm(confirmMessage)) {
                 return;
             }
-            
+
             const formData = new FormData();
             formData.append('cancellation_id', cancellationId);
             formData.append('action', action);
             formData.append('admin_notes', notes);
-            
+
             fetch('process_cancellation.php', {
-                method: 'POST',
-                body: formData
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    alert(data.message);
-                    location.reload();
-                } else {
-                    alert('Error: ' + data.message);
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                alert('An error occurred while processing the cancellation');
-            });
+                    method: 'POST',
+                    body: formData
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        alert(data.message);
+                        location.reload();
+                    } else {
+                        alert('Error: ' + data.message);
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    alert('An error occurred while processing the cancellation');
+                });
         }
 
         function processRefund(refundId, action) {
             const notesField = document.getElementById('refund_notes_' + refundId);
             const notes = notesField ? notesField.value : '';
-            
+
             const actionText = action === 'approve' ? 'approve' : 'reject';
-            const confirmMessage = action === 'approve' 
-                ? 'Are you sure you want to APPROVE this refund?\n\nThis will:\n- Mark order as refunded\n- RESTORE inventory to storage\n- Mark payment for refund\n\nYou will need to contact customer for refund payment.'
-                : 'Are you sure you want to REJECT this refund request?';
-            
+            const confirmMessage = action === 'approve' ?
+                'Are you sure you want to APPROVE this refund?\n\nThis will:\n- Mark order as refunded\n- RESTORE inventory to storage\n- Mark payment for refund\n\nYou will need to contact customer for refund payment.' :
+                'Are you sure you want to REJECT this refund request?';
+
             if (!confirm(confirmMessage)) {
                 return;
             }
-            
+
             const formData = new FormData();
             formData.append('refund_id', refundId);
             formData.append('action', action);
             formData.append('admin_notes', notes);
-            
+
             fetch('process_refund.php', {
-                method: 'POST',
-                body: formData
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    alert(data.message);
-                    location.reload();
-                } else {
-                    alert('Error: ' + data.message);
-                }
-            })
-            .catch(error => {
-                console.error('Error:', error);
-                alert('An error occurred while processing the refund');
-            });
+                    method: 'POST',
+                    body: formData
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        alert(data.message);
+                        location.reload();
+                    } else {
+                        alert('Error: ' + data.message);
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    alert('An error occurred while processing the refund');
+                });
         }
 
         // Auto-hide alerts after 5 seconds
@@ -735,4 +816,5 @@ renderAdminHeader()
         }, 5000);
     </script>
 </body>
+
 </html>

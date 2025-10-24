@@ -42,6 +42,7 @@ renderAdminHeader()
     <link rel="stylesheet" href="adminEditProducts.css">
     <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
     <link rel="stylesheet" href="adminInventory.css">
+    <link rel="icon" href="images/loginLogo.png" type="image/x-icon">
     <title>Inventory Management - Lalal & Co.</title>
 </head>
 <body>
@@ -162,6 +163,11 @@ renderAdminHeader()
                             <button class="edit-btn" onclick="createPurchaseOrder(<?php echo $product['product_id']; ?>, '<?php echo htmlspecialchars($product['product_name'], ENT_QUOTES); ?>')">
                                 <i class='bx bx-receipt'></i> Order from Supplier
                             </button>
+
+                            <!-- Add this right before the closing </div> of product-card -->
+                            <button class="delete-btn" onclick="confirmDelete(<?php echo $product['product_id']; ?>, '<?php echo htmlspecialchars($product['product_name'], ENT_QUOTES); ?>')">
+                                <i class='bx bx-trash'></i> Delete
+                            </button>
                         </div>
                     <?php endforeach; ?>
                 <?php else: ?>
@@ -171,6 +177,28 @@ renderAdminHeader()
                         <p>Try adjusting your search or filter criteria</p>
                     </div>
                 <?php endif; ?>
+            </div>
+        </div>
+    </div>
+
+    <!-- Delete Confirmation Modal -->
+    <div id="deleteModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2><i class='bx bx-trash'></i> Delete Product</h2>
+                <span class="close-modal" onclick="closeDeleteModal()">&times;</span>
+            </div>
+            <div class="modal-body">
+                <p>Are you sure you want to delete <strong id="deleteProductName"></strong>?</p>
+                <p class="warning-text">This action cannot be undone.</p>
+                
+                <div class="modal-buttons">
+                    <button class="btn-cancel" onclick="closeDeleteModal()">Cancel</button>
+                    <form id="deleteForm" method="POST" action="delete_product.php">
+                        <input type="hidden" id="deleteProductId" name="product_id">
+                        <button type="submit" class="btn-delete">Delete Product</button>
+                    </form>
+                </div>
             </div>
         </div>
     </div>
@@ -198,6 +226,25 @@ renderAdminHeader()
             
             // Redirect to purchase orders page
             window.location.href = 'adminPurchaseOrders.php?action=create&product_id=' + productId;
+        }
+
+        // Delete confirmation
+        function confirmDelete(productId, productName) {
+            document.getElementById('deleteModal').style.display = 'block';
+            document.getElementById('deleteProductId').value = productId;
+            document.getElementById('deleteProductName').textContent = productName;
+        }
+
+        function closeDeleteModal() {
+            document.getElementById('deleteModal').style.display = 'none';
+        }
+
+        // Close modal if click outside of it
+        window.onclick = function(event) {
+            const deleteModal = document.getElementById('deleteModal');
+            if (event.target == deleteModal) {
+                closeDeleteModal();
+            }
         }
 
         // Auto-hide alerts

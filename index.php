@@ -66,7 +66,8 @@ if (count($best_sellers) < 4) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="stylesheet"href="https://unpkg.com/boxicons@latest/css/boxicons.min.css">
     <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
-    <link rel="stylesheet" href="forIndexs.css">
+    <link rel="icon" href="images/loginLogo.png" type="image/x-icon">
+    <link rel="stylesheet" href="forIndexsx.css">
     <style>
         .box-img img.others-image {
             height: 300px; 
@@ -111,10 +112,60 @@ if (count($best_sellers) < 4) {
             color: #999;
             font-size: 12px;
         }
+
+        /* New CSS for Contact Information Section */
+        .company-contacts {
+            background-color: #f8f9fa;
+            padding: 40px 20px;
+            text-align: center;
+        }
+
+        .contact-container {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #fff;
+            border-radius: 8px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        .contact-container h3 {
+            margin-bottom: 20px;
+            font-size: 24px;
+            color: #333;
+        }
+
+        .contact-details {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .contact-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 16px;
+            color: #555;
+        }
+
+        .contact-item i {
+            color: #007bff;
+            font-size: 20px;
+        }
+
+        .contact-item a {
+            color: #007bff;
+            text-decoration: none;
+        }
+
+        .contact-item a:hover {
+            text-decoration: underline;
+        }
     </style>
     <?php if ($page === 'login'): ?>
         <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
-        <link rel="stylesheet" href="logins.css">
+        <link rel="stylesheet" href="login.css">
     <?php endif; ?>
     <title>Lalal & Co. Official Store</title>
 </head>
@@ -283,6 +334,26 @@ if (count($best_sellers) < 4) {
                 <li><a href="#">Code of Conduct</a></li>
                 <li><a href="#">Contributing</a></li>
                 <li><a href="#">API Reference</a></li>
+            </div>
+        </div>
+    </section>
+
+    <section class="company-contacts">
+        <div class="contact-container">
+            <h3>Contact Information</h3>
+            <div class="contact-details">
+                <div class="contact-item">
+                    <i class='bx bx-phone'></i>
+                    <p><strong>Contact No.:</strong> 0923 XXX XXXX</p>
+                </div>
+                <div class="contact-item">
+                    <i class='bx bx-envelope'></i>
+                    <p><strong>Email:</strong> <a href="mailto:lalaandc@gmail.com">lalaandc@gmail.com</a></p>
+                </div>
+                <div class="contact-item">
+                    <i class='bx bxl-facebook-circle'></i>
+                    <p><strong>Facebook:</strong> <a href="https://www.facebook.com/lalalperfumery" target="_blank">facebook.com/lalalperfumery</a></p>
+                </div>
             </div>
         </div>
     </section>

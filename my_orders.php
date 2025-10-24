@@ -80,6 +80,7 @@ if (!empty($orders)) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="images/loginLogo.png" type="image/x-icon">
     <link rel="stylesheet" href="myOrderStyle.css">
     <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
     <title>My Orders - Lalal & Co.</title>
@@ -173,65 +174,8 @@ if (!empty($orders)) {
                                 <div class="tracking-info">
                                     <div class="tracking-label">J&T Express Tracking Number:</div>
                                     <div class="tracking-number"><?php echo htmlspecialchars($order['tracking_number']); ?></div>
-                                    
-                                    <?php if ($order['status'] === 'delivered'): ?>
-                                        <div style="background: #d1ecf1; border: 2px solid #17a2b8; padding: 14px 16px; border-radius: 10px; margin-top: 12px;">
-                                            <div style="font-weight: 700; color: #0c5460; margin-bottom: 4px;">
-                                                <i class='bx bx-check-circle'></i> ORDER DELIVERED
-                                            </div>
-                                            <div style="font-size: 13px; color: #0c5460;">
-                                                Your order has been successfully delivered!
-                                            </div>
-                                            <?php if (!$order['delivery_confirmed']): ?>
-                                                <button class="btn-confirm-delivery" onclick="confirmDelivery(<?php echo $order['order_id']; ?>)">
-                                                    <i class='bx bx-check-double'></i> Confirm Delivery
-                                                </button>
-                                            <?php else: ?>
-                                                <div style="margin-top: 8px; font-size: 12px; color: #0c5460;">
-                                                    ✓ Delivery confirmed by you on <?php echo date('M d, Y h:i A', strtotime($order['delivery_confirmed_date'])); ?>
-                                                </div>
-                                            <?php endif; ?>
-                                        </div>
-                                    <?php else: ?>
-                                        <a href="https://www.jtexpress.ph/trajectoryQuery?waybillNo=<?php echo urlencode($order['tracking_number']); ?>" 
-                                           target="_blank" 
-                                           class="jnt-track-btn">
-                                            <svg style="width: 16px; height: 16px;" viewBox="0 0 24 24" fill="currentColor">
-                                                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
-                                            </svg>
-                                            Track on J&T Express
-                                        </a>
-                                    <?php endif; ?>
-                                </div>
-                            <?php elseif (($order['status'] === 'shipped' || $order['status'] === 'delivered') && !$hasTracking): ?>
-                                <!-- No tracking available -->
-                                <?php if ($order['status'] === 'delivered'): ?>
-                                    <div style="background: #d1ecf1; border: 2px solid #17a2b8; padding: 14px 16px; border-radius: 10px; margin-top: 12px;">
-                                        <div style="font-weight: 700; color: #0c5460; margin-bottom: 4px;">
-                                            <i class='bx bx-check-circle'></i> ORDER DELIVERED
-                                        </div>
-                                        <div style="font-size: 13px; color: #0c5460;">
-                                            Your order has been successfully delivered!
-                                        </div>
-                                    </div>
-                                <?php else: ?>
-                                    <div style="background: #fff3cd; padding: 14px 16px; border-radius: 10px; border-left: 4px solid #ffc107; margin-top: 12px;">
-                                        <div style="font-weight: 700; color: #856404; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px;">
-                                            📍 TRACKING STATUS
-                                        </div>
-                                        <div style="font-size: 13px; color: #856404; margin-top: 4px;">
-                                            Tracking number will be available within 24 hours
-                                        </div>
-                                    </div>
-                                <?php endif; ?>
-                            <?php else: ?>
-                                <!-- Order not shipped yet -->
-                                <div style="background: #f8f9fa; padding: 14px 16px; border-radius: 10px; border-left: 4px solid #6c757d; margin-top: 12px;">
-                                    <div style="font-weight: 700; color: #6c757d; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px;">
-                                        📍 TRACKING STATUS
-                                    </div>
-                                    <div style="font-size: 13px; color: #6c757d; margin-top: 4px; font-style: italic;">
-                                        Tracking number will be available once your order is shipped via J&T Express
+                                    <div style="font-size: 13px; color: #666; margin-top: 8px; font-style: italic; font-family: sans-serif;">
+                                        To track this shipment, open the J&amp;T Express mobile app and enter the tracking number shown above.
                                     </div>
                                 </div>
                             <?php endif; ?>
@@ -696,7 +640,7 @@ if (!empty($orders)) {
                         deliveredBanner = `
                             <div style="background: #d4edda; border: 2px solid #28a745; padding: 15px; border-radius: 8px; margin-top: 15px; margin-bottom: 15px;">
                                 <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
-                                    <span style="font-size: 24px;">✅</span>
+                                    <span style="font-size: 24px;"><i class='bx bx-check'></i></span>
                                     <div style="font-size: 16px; font-weight: bold; color: #155724;">ORDER DELIVERED</div>
                                 </div>
                                 <p style="margin: 0; color: #155724; font-size: 13px;">
@@ -706,10 +650,7 @@ if (!empty($orders)) {
                         `;
                     }
                     
-                    const trackMessage = order.status === 'delivered' 
-                        ? 'You can still view the delivery history using the tracking number above'
-                        : 'Click to track your package delivery status on J&T Express website';
-                    
+
                     trackingInfo = `
                         ${deliveredBanner}
                         <div style="background: #fff5f5; padding: 15px; border-radius: 8px; border: 2px solid #e74c3c; margin-top: 15px;">
@@ -717,16 +658,8 @@ if (!empty($orders)) {
                             <p style="margin: 0 0 12px 0; font-family: monospace; font-size: 16px; font-weight: bold; color: #e74c3c;">
                                 ${escapeHtml(order.tracking_number)}
                             </p>
-                            <a href="https://www.jtexpress.ph/trajectoryQuery?waybillNo=${encodeURIComponent(order.tracking_number)}" 
-                            target="_blank" 
-                            style="display: inline-flex; align-items: center; gap: 8px; padding: 10px 20px; background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%); color: white; text-decoration: none; border-radius: 6px; font-size: 13px; font-weight: 600;">
-                                <svg style="width: 20px; height: 20px;" viewBox="0 0 24 24" fill="currentColor">
-                                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
-                                </svg>
-                                Track on J&T Express
-                            </a>
-                            <p style="margin: 10px 0 0 0; font-size: 12px; color: #666;">
-                                ${trackMessage}
+                            <p style="margin: 8px 0 0 0; font-size: 13px; color: #666; font-family: sans-serif;">
+                                To track this shipment, open the J&amp;T Express mobile app and enter the tracking number shown above.
                             </p>
                         </div>
                     `;
@@ -738,7 +671,7 @@ if (!empty($orders)) {
                         
                         trackingInfo = `
                             <div style="background: #d1ecf1; border: 2px solid #17a2b8; padding: 15px; border-radius: 8px; margin-top: 15px;">
-                                <p style="margin: 0 0 8px 0; color: #0c5460;"><strong>✅ ORDER DELIVERED</strong></p>
+                                <p style="margin: 0 0 8px 0; color: #0c5460;"><strong>ORDER DELIVERED</strong></p>
                                 <p style="margin: 0 0 8px 0; color: #0c5460; font-weight: 600;">
                                     Your order has been successfully delivered!
                                 </p>
@@ -762,7 +695,7 @@ if (!empty($orders)) {
                 trackingInfo = `
                     <div style="background: #f8f9fa; padding: 15px; border-radius: 8px; margin-top: 15px; border-left: 4px solid #6c757d;">
                         <p style="margin: 0 0 8px 0; color: #6c757d; font-weight: 600;">📦 TRACKING STATUS</p>
-                        <p style="margin: 0; color: #6c757d; font-size: 13px;">
+                        <p style="margin: 0; color: #161718ff; font-size: 13px; font-style: italic;">
                             Tracking number will be available once your order is shipped via J&T Express.
                         </p>
                     </div>

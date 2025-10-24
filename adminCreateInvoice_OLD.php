@@ -408,8 +408,8 @@ $available_orders = $conn->query($orders_query)->fetch_all(MYSQLI_ASSOC);
             </div>
 
             <div class="invoice-actions">
-                <button class="btn btn-primary" onclick="window.print()">
-                    <i class='bx bx-printer'></i> Print Invoice
+                <button class="btn btn-primary" onclick="optimizeForPrint(); setTimeout(() => window.print(), 100)">
+                    <i class='bx bx-printer'></i> Print <?php echo $order_data['status'] === 'delivered' ? 'Receipt' : 'Invoice'; ?>
                 </button>
                 <button class="btn btn-secondary" onclick="downloadPDF()">
                     <i class='bx bx-download'></i> Download PDF
@@ -429,45 +429,63 @@ $available_orders = $conn->query($orders_query)->fetch_all(MYSQLI_ASSOC);
     </div>
 
     <script>
-        function downloadPDF() {
-            // Modern browsers support Print to PDF natively
-            // This guides the user to use the browser's PDF feature
-            
-            const userAgent = navigator.userAgent.toLowerCase();
-            
-            if (userAgent.includes('chrome') || userAgent.includes('edge')) {
-                alert('To save as PDF:\n\n1. Click "Print Invoice" button\n2. In the print dialog, select "Save as PDF" as the destination\n3. Click "Save"\n\nNote: Make sure "Background graphics" is enabled in print settings for best results.');
-            } else if (userAgent.includes('firefox')) {
-                alert('To save as PDF:\n\n1. Click "Print Invoice" button\n2. In the print dialog, select "Save to PDF" or "Microsoft Print to PDF"\n3. Click "Save"\n\nNote: Enable "Print backgrounds" in the print preview for full colors.');
-            } else {
-                alert('To save as PDF:\n\n1. Click "Print Invoice" button\n2. Select "Save as PDF" or a PDF printer in the print dialog\n3. Click "Save"');
-            }
-            
-            // Trigger print dialog
+    function downloadPDF() {
+        const orderStatus = '<?php echo $order_data['status'] ?? ''; ?>';
+        const docType = orderStatus === 'delivered' ? 'receipt' : 'invoice';
+        
+        // First optimize for print, then trigger print
+        optimizeForPrint();
+        setTimeout(() => {
             window.print();
-        }
+        }, 500);
+        
+        // Keep the alert for user guidance
+        alert('To save as PDF:\n\n1. Click "Print ' + (docType === 'receipt' ? 'Receipt' : 'Invoice') + '" button\n2. In the print dialog, select "Save as PDF" as the destination\n3. Enable "Background graphics" for full colors\n4. Click "Save"\n\nYour ' + docType + ' will be saved with all details including J&T Express tracking (if available).');
+    }
 
-
-        function downloadPDFAdvanced() {
-            // Add this to <head>: 
-            // Add this to <head>: 
-            const { jsPDF } = window.jspdf;
-            const invoice = document.getElementById('invoiceContent');
-            
-            html2canvas(invoice, {
-                scale: 2,
-                useCORS: true,
-                logging: false
-            }).then(canvas => {
-                const imgData = canvas.toDataURL('image/png');
-                const pdf = new jsPDF('p', 'mm', 'a4');
-                const imgWidth = 210; // A4 width in mm
-                const imgHeight = (canvas.height * imgWidth) / canvas.width;
-                
-                pdf.addImage(imgData, 'PNG', 0, 0, imgWidth, imgHeight);
-                pdf.save('invoice.pdf');
-            });
+    // NEW FUNCTION: Auto-adjust for print
+    function optimizeForPrint() {
+        console.log('Optimizing for print...');
+        
+        // Reduce padding and margins for print
+        const invoicePreview = document.querySelector('.invoice-preview');
+        if (invoicePreview) {
+            invoicePreview.style.padding = '10px';
+            invoicePreview.style.margin = '0';
         }
+        
+        // Reduce font sizes for specific elements
+        const largeTexts = document.querySelectorAll('.invoice-preview h1, .invoice-preview h2, .invoice-preview h3');
+        largeTexts.forEach(el => {
+            const currentSize = window.getComputedStyle(el).fontSize;
+            const sizeNum = parseFloat(currentSize);
+            if (sizeNum > 16) {
+                el.style.fontSize = (sizeNum * 0.8) + 'px';
+            }
+        });
+        
+        // Make table more compact
+        const tableCells = document.querySelectorAll('.items-table th, .items-table td');
+        tableCells.forEach(cell => {
+            cell.style.padding = '4px 6px';
+        });
+        
+        console.log('Print optimization complete');
+    }
+
+    // NEW: Print function that includes optimization
+    function printInvoice() {
+        optimizeForPrint();
+        setTimeout(() => {
+            window.print();
+        }, 100);
+    }
+
+    // Auto-optimize when print dialog is opened
+    window.addEventListener('beforeprint', optimizeForPrint);
+    
+    // Debug: Show order count on load
+    console.log('Available orders (Confirmed to Delivered): <?php echo count($available_orders); ?>');
 </script>
 </body>
 </html>
